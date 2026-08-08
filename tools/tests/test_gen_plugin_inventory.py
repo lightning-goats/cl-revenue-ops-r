@@ -427,6 +427,12 @@ def test_all_pinned_external_boundaries_are_required_by_retained_v3():
     } & {row["id"] for row in inventory["external_boundaries"]}
 
 
+def test_generator_contains_no_retired_external_owner_names():
+    source = SCRIPT.read_text()
+    for retired in ("close", "connect", "fundchannel", "pay", "signmessage"):
+        assert f'"{retired}"' not in source
+
+
 def test_readiness_blockers_name_real_missing_evidence():
     readiness = generated_inventory()["fixtures/port/plugin_inventory.json"]["readiness"]
     blockers = {(row["kind"], row["id"]) for row in readiness["blockers"]}

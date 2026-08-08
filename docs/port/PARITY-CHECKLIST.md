@@ -19,14 +19,28 @@ Status key for "Tripwire": does a test RED if the wiring is removed?
 
 ## Scope note
 
-**Canonical boundary since 2026-08-03.** The operator-approved
-[liquidity authority decommission design](../superpowers/specs/2026-08-03-rust-liquidity-authority-decommission-design.md)
+**Canonical boundary since 2026-08-08.** The operator-approved
+[retained-v3 whole-plugin cutover design](../superpowers/specs/2026-08-08-retained-v3-whole-plugin-cutover-design.md)
 supersedes the former whole-plugin cutover scope. Rust retains revenue and
 profitability reporting, fees, policy, capex/budget accounting, and governed
 ordinary circular rebalancing. Boltz, LN+, CapacityPlanner, automatic channel
 open/close, and planner defibrillation are retired authority and must not be
 reintroduced. Older sections below remain historical implementation evidence;
 their RPC/option/loop counts and executor instructions are not current targets.
+
+## Active retained-v3 readiness
+
+The generated source of truth is `fixtures/port/plugin_inventory.json` schema
+2. Current baseline: **7/39 full RPC contracts, 4/39 independently reviewed
+full contracts, 0/39 promotion-ready; 5/5 loops effective, 1/5 reviewed and
+soaked; 2/17 retained external boundaries local-fake proven, 15/17 missing.**
+The release is not promotion-ready. The generator's readiness-required check
+exits 3 and prints typed blockers until every code, review, transport, and
+exact-binary soak gate closes.
+
+Boltz, LN+, CapacityPlanner, automatic channel open/close, and planner
+defibrillation are retired. Sections using the former 69-RPC denominator or
+those subsystems are historical evidence only and cannot authorize work.
 
 
 **Superseded 2026-07-27.** The former "fee subsystem is the only cutover scope"
@@ -893,13 +907,14 @@ is the now-approved direction:
 > replaces the plugin". Those were different programmes at the time and were
 > not to be conflated.
 
-**Current conclusion:** under the whole-plugin-replacement scope, items 1-4
-above ARE the remaining program — there is no longer a smaller "fee cutover
-only" scope that lets them stay non-blocking. Capital allocation, the
-50-method remaining RPC surface, the ported-but-uncalled kernels, and
-retention/pruning are all in scope for "Rust replaces the plugin" and must
-each be planned, ported, and independently reviewed before that cutover, per
-`docs/superpowers/specs/2026-07-27-whole-plugin-rust-cutover-design.md`.
+**Historical conclusion:** the paragraph previously presented here as current
+used the former 69-RPC whole-plugin-replacement scope. Schema-v2
+`fixtures/port/plugin_inventory.json` is now authoritative: only its exact 39
+retained RPCs, five retained loops, and 17 retained external boundaries can
+authorize implementation work. Capital allocation through CapacityPlanner,
+Boltz, LN+, automatic channel open/close, and planner defibrillation is retired
+and must not return. The active boundary is the operator-approved
+`docs/superpowers/specs/2026-08-08-retained-v3-whole-plugin-cutover-design.md`.
 
 ## 4. Cross-cutting invariants (must stay true at every tick)
 

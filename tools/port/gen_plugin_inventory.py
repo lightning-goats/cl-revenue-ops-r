@@ -722,16 +722,11 @@ def external_boundaries(sources: dict[str, bytes]) -> list[dict[str, Any]]:
         ),
     }
     owners = {
-        "close": "python-data-service",
-        "connect": "python-data-service",
         "datastore": "task-8-core-parity",
         "delinvoice": "hexmem-60",
         "delpay": "hexmem-60",
-        "fundchannel": "python-data-service",
         "invoice": "hexmem-60",
-        "pay": "hexmem-60",
         "sendpay_waitsendpay": "hexmem-60",
-        "signmessage": "python-data-service",
     }
     for boundary_id in grouped:
         if boundary_id.startswith("askrene_"):

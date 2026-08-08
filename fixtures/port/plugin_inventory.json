@@ -9,6 +9,7 @@
           "source_line": 380
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -21,6 +22,7 @@
           "source_line": 369
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -33,6 +35,7 @@
           "source_line": 362
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -49,6 +52,7 @@
           "source_line": 643
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -61,6 +65,7 @@
           "source_line": 373
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -73,6 +78,7 @@
           "source_line": 390
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -93,6 +99,7 @@
           "source_line": 696
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -105,6 +112,7 @@
           "source_line": 394
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -117,6 +125,7 @@
           "source_line": 398
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -137,6 +146,7 @@
           "source_line": 677
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -153,6 +163,7 @@
           "source_line": 3678
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -169,6 +180,7 @@
           "source_line": 411
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -189,6 +201,7 @@
           "source_line": 406
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -201,6 +214,7 @@
           "source_line": 5560
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": "PythonOptionCache::refresh",
       "rust_transport": "local_fake_proven"
     },
@@ -217,6 +231,7 @@
           "source_line": 451
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -241,6 +256,7 @@
           "source_line": 482
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": null,
       "rust_transport": "missing"
     },
@@ -253,6 +269,7 @@
           "source_line": 275
         }
       ],
+      "requirement": "retained_required",
       "rust_adapter": "fee_execution::ClnFeeBroadcaster",
       "rust_transport": "local_fake_proven"
     }
@@ -336,7 +353,7 @@
   ],
   "provenance": {
     "generator": "tools/port/gen_plugin_inventory.py",
-    "generator_version": 5,
+    "generator_version": 6,
     "python_source_commit": "a5c2e2f65019df5cefe4e1261b7de2823a03e448",
     "rust_main_blob_oid": "0eade0a1685d230ae3dc73934a34949e946d1e15",
     "rust_main_sha256": "915c492caec67f758db24844326357fdf41eace0e9626df4394e43dea5b3e424",
@@ -1587,12 +1604,581 @@
       }
     }
   ],
+  "readiness": {
+    "blockers": [
+      {
+        "actual": "missing",
+        "id": "askrene_age",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "askrene_bias_channel",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "askrene_bias_node",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "askrene_create_layer",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "askrene_disable_node",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "askrene_inform_channel",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "askrene_remove_layer",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "askrene_reserve",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "askrene_unreserve",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "askrene_update_channel",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "datastore",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "delinvoice",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "delpay",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "invoice",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "missing",
+        "id": "sendpay_waitsendpay",
+        "kind": "boundary_transport",
+        "required": "local_fake_proven"
+      },
+      {
+        "actual": "pending",
+        "id": "financial-snapshot",
+        "kind": "loop_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "flow-analysis",
+        "kind": "loop_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "rebalance-check",
+        "kind": "loop_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "startup-snapshot",
+        "kind": "loop_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "financial-snapshot",
+        "kind": "loop_soak",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "flow-analysis",
+        "kind": "loop_soak",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "rebalance-check",
+        "kind": "loop_soak",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "startup-snapshot",
+        "kind": "loop_soak",
+        "required": "passed"
+      },
+      {
+        "actual": "missing",
+        "id": "exact_binary_72h",
+        "kind": "release_evidence",
+        "required": "passed"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-analyze",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-ban",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-budget",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-cleanup-closed",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-clear-reservations",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-config",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-cycle",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-dashboard",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-econ-cycle",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-econ-snapshot",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-fee-authority-status",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-fee-cycle",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-fee-debug",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-health",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-hot-channel-protection-peers",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-ignore",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-policy",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-profile-preview",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-profitability",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-rebalance",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-rebalance-cycle",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-rebalance-debug",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-report",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-set-fee",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-spend-release",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-spend-release-stale",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-spend-reserve",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-spend-settle",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-status",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-unban",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-unignore",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "partial",
+        "id": "revenue-wake-all",
+        "kind": "rpc_effective",
+        "required": "full"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-analyze",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-ban",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-budget",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-capex-status",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-cleanup-closed",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-clear-reservations",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-config",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-cycle",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-dashboard",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-econ-cycle",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-econ-reconcile",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-econ-snapshot",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-fee-authority-status",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-fee-cycle",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-fee-debug",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-health",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-hot-channel-protection-peers",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-ignore",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-policy",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-profile-preview",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-profitability",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-rebalance",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-rebalance-cycle",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-rebalance-debug",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-report",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-set-fee",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-spend-release",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-spend-release-stale",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-spend-reserve",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-spend-settle",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-status",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-total-cost-budget",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-unban",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-unignore",
+        "kind": "rpc_review",
+        "required": "passed"
+      },
+      {
+        "actual": "pending",
+        "id": "revenue-wake-all",
+        "kind": "rpc_review",
+        "required": "passed"
+      }
+    ],
+    "canonical_rpcs": {
+      "full": 7,
+      "promotion_ready": 0,
+      "reviewed_full": 4,
+      "total": 39
+    },
+    "promotion_ready": false,
+    "retained_external_boundaries": {
+      "missing": 15,
+      "total": 17,
+      "transport_proven": 2
+    },
+    "retained_loops": {
+      "effective": 5,
+      "reviewed": 1,
+      "soaked": 1,
+      "total": 5
+    },
+    "schema_version": 1
+  },
   "rust_only_methods": [
     "revenue-ping",
     "revenue-rebalance-plan",
     "revops-fee-runway-status"
   ],
-  "schema_version": 1,
+  "schema_version": 2,
   "shutdown": {
     "bounded": true,
     "join_timeout_seconds": 10.0,
