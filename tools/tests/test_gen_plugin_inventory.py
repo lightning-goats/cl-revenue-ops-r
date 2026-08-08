@@ -382,6 +382,85 @@ def test_checked_in_artifacts_are_exact_generator_output():
     assert completed.returncode == 0, completed.stderr or completed.stdout
 
 
+def test_retained_v3_readiness_is_exact_and_fails_closed():
+    inventory = generated_inventory()["fixtures/port/plugin_inventory.json"]
+    readiness = inventory["readiness"]
+    assert inventory["schema_version"] == 2
+    assert readiness["schema_version"] == 1
+    assert readiness["canonical_rpcs"] == {
+        "total": 39,
+        "full": 7,
+        "reviewed_full": 4,
+        "promotion_ready": 0,
+    }
+    assert readiness["retained_loops"] == {
+        "total": 5,
+        "effective": 5,
+        "reviewed": 1,
+        "soaked": 1,
+    }
+    assert readiness["retained_external_boundaries"] == {
+        "total": 17,
+        "transport_proven": 2,
+        "missing": 15,
+    }
+    assert readiness["promotion_ready"] is False
+    assert readiness["blockers"] == sorted(
+        readiness["blockers"], key=lambda row: (row["kind"], row["id"])
+    )
+
+
+def test_all_pinned_external_boundaries_are_required_by_retained_v3():
+    inventory = generated_inventory()["fixtures/port/plugin_inventory.json"]
+    assert len(inventory["external_boundaries"]) == 17
+    assert {row["requirement"] for row in inventory["external_boundaries"]} == {
+        "retained_required"
+    }
+    assert not {
+        "boltzcli",
+        "close",
+        "connect",
+        "fundchannel",
+        "lnplus_https",
+        "pay",
+        "signmessage",
+    } & {row["id"] for row in inventory["external_boundaries"]}
+
+
+def test_readiness_blockers_name_real_missing_evidence():
+    readiness = generated_inventory()["fixtures/port/plugin_inventory.json"]["readiness"]
+    blockers = {(row["kind"], row["id"]) for row in readiness["blockers"]}
+    assert ("rpc_effective", "revenue-config") in blockers
+    assert ("rpc_review", "revenue-config") in blockers
+    assert ("loop_review", "rebalance-check") in blockers
+    assert ("loop_soak", "rebalance-check") in blockers
+    assert ("boundary_transport", "sendpay_waitsendpay") in blockers
+    assert ("release_evidence", "exact_binary_72h") in blockers
+
+
+def test_require_retained_v3_ready_exits_three_with_typed_blockers():
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--python-repo",
+            str(PYTHON_REPO),
+            "--python-commit",
+            PYTHON_COMMIT,
+            "--repo-root",
+            str(ROOT),
+            "--check",
+            "--require-retained-v3-ready",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 3
+    assert '"promotion_ready": false' in completed.stderr
+    assert '"exact_binary_72h"' in completed.stderr
+
+
 def test_ci_checks_out_pinned_python_source_and_refuses_generator_drift():
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
     assert "with: { fetch-depth: 0 }" in workflow
