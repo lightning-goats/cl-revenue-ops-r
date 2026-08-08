@@ -52,9 +52,8 @@ Create `README.md` with exactly this content:
 ````markdown
 # cl-revenue-ops-r
 
-`cl-revenue-ops-r` is a Rust port of
-[`cl_revenue_ops`](https://github.com/lightning-goats/cl_revenue_ops), a
-Core Lightning plugin for local revenue operations. The project is focused on
+`cl-revenue-ops-r` is a Rust port of `cl_revenue_ops`, a Core Lightning plugin
+for local revenue operations. The project is focused on
 making financial decisions explicit, auditable, budget-constrained, and safe
 under malformed, stale, or ambiguous data.
 
@@ -205,6 +204,10 @@ git diff --check
 ```
 
 Expected: no output from either command.
+
+**Controller gate before integration:** After Task 1 and Task 2 receive clean
+task reviews, generate a whole-branch review package for `origin/main..HEAD`
+and obtain a clean broad review. Do not begin Task 3 until that review is clean.
 
 ### Task 3: Fast-forward, reverify, publish, and clean up
 
