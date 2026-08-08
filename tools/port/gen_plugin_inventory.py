@@ -22,7 +22,16 @@ from typing import Any
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 6
+GENERATOR_VERSION = 7
+
+RUST_RELEASE_PATHS = (
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    ".cargo",
+    "crates",
+    "tools/port/gen_plugin_inventory.py",
+)
 
 RPC_BOUNDARY_BY_METHOD = {
     "askrene-age": "askrene_age",
@@ -757,21 +766,59 @@ def git_text(repo: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
-def rust_source_identity(repo_root: Path) -> dict[str, str]:
-    relative = "crates/revops/src/main.rs"
-    source_commit = git_text(repo_root, "log", "-1", "--format=%H", "--", relative)
+def rust_release_files(repo_root: Path, commit: str = "HEAD") -> tuple[str, ...]:
+    output = git_text(
+        repo_root, "ls-tree", "-r", "--name-only", commit, "--", *RUST_RELEASE_PATHS
+    )
+    files = tuple(sorted(line for line in output.splitlines() if line))
+    required = {
+        "Cargo.toml",
+        "Cargo.lock",
+        "rust-toolchain.toml",
+        "crates/revops/src/main.rs",
+        "tools/port/gen_plugin_inventory.py",
+    }
+    missing = sorted(required - set(files))
+    if missing:
+        raise ValueError(f"Rust release input scope is incomplete: missing={missing}")
+    return files
+
+
+def _require_clean_rust_release_scope(repo_root: Path) -> None:
+    status = git_text(
+        repo_root,
+        "status",
+        "--porcelain=v1",
+        "--untracked-files=all",
+        "--",
+        *RUST_RELEASE_PATHS,
+    )
+    if status:
+        raise ValueError(f"Rust release input scope is dirty: {status.splitlines()}")
+
+
+def rust_source_identity(repo_root: Path) -> dict[str, Any]:
+    _require_clean_rust_release_scope(repo_root)
+    files = rust_release_files(repo_root)
+    source_commit = git_text(
+        repo_root, "log", "-1", "--format=%H", "--", *RUST_RELEASE_PATHS
+    )
     source_tree = git_text(repo_root, "rev-parse", f"{source_commit}^{{tree}}")
-    source_blob = git_text(repo_root, "rev-parse", f"{source_commit}:{relative}")
-    working_blob = git_text(repo_root, "hash-object", relative)
-    if working_blob != source_blob:
-        raise ValueError(
-            "inspected Rust main.rs is not committed; commit it before regenerating"
-        )
+    digest = hashlib.sha256()
+    for relative in files:
+        blob_oid = git_text(repo_root, "rev-parse", f"HEAD:{relative}")
+        payload = git_show(repo_root, "HEAD", relative)
+        digest.update(relative.encode("utf-8") + b"\0")
+        digest.update(blob_oid.encode("ascii") + b"\0")
+        digest.update(len(payload).to_bytes(8, "big") + payload)
+    relative = "crates/revops/src/main.rs"
     return {
         "rust_source_commit": source_commit,
         "rust_source_tree": source_tree,
-        "rust_main_blob_oid": source_blob,
-        "rust_main_sha256": sha256((repo_root / relative).read_bytes()),
+        "rust_release_scope_sha256": digest.hexdigest(),
+        "rust_release_file_count": len(files),
+        "rust_main_blob_oid": git_text(repo_root, "rev-parse", f"HEAD:{relative}"),
+        "rust_main_sha256": sha256(git_show(repo_root, "HEAD", relative)),
     }
 
 

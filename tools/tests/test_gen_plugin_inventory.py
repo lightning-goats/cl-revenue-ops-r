@@ -300,6 +300,67 @@ def test_new_rust_registration_fails_closed_until_explicitly_classified(tmp_path
         module.derive_rust_methods(tmp_path)
 
 
+def init_rust_scope_repo(tmp_path: Path) -> Path:
+    files = {
+        "Cargo.toml": "[workspace]\nmembers = [\"crates/revops\"]\n",
+        "Cargo.lock": "version = 4\n",
+        "rust-toolchain.toml": "[toolchain]\nchannel = \"1.97\"\n",
+        "crates/revops/Cargo.toml": (
+            "[package]\nname = \"revops\"\nversion = \"0.0.0\"\n"
+        ),
+        "crates/revops/src/main.rs": "fn main() {}\n",
+        "crates/revops/src/config_resolve.rs": "pub const VALUE: u8 = 1;\n",
+        "tools/port/gen_plugin_inventory.py": "GENERATOR_VERSION = 7\n",
+    }
+    for relative, content in files.items():
+        path = tmp_path / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content)
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git", "-C", str(tmp_path), "-c", "user.name=ScopeTest", "-c",
+            "user.email=scope@example.invalid", "commit", "-m", "base",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return tmp_path
+
+
+def test_provenance_changes_after_committed_non_main_rust_change(tmp_path):
+    module = load_generator()
+    repo = init_rust_scope_repo(tmp_path)
+    before = module.rust_source_identity(repo)
+    target = repo / "crates/revops/src/config_resolve.rs"
+    target.write_text("pub const VALUE: u8 = 2;\n")
+    subprocess.run(["git", "-C", str(repo), "add", str(target)], check=True)
+    subprocess.run(
+        [
+            "git", "-C", str(repo), "-c", "user.name=ScopeTest", "-c",
+            "user.email=scope@example.invalid", "commit", "-m", "change",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    after = module.rust_source_identity(repo)
+    assert after["rust_source_commit"] != before["rust_source_commit"]
+    assert after["rust_release_scope_sha256"] != before["rust_release_scope_sha256"]
+
+
+@pytest.mark.parametrize("kind", ["tracked", "untracked"])
+def test_provenance_refuses_dirty_scoped_input(tmp_path, kind):
+    module = load_generator()
+    repo = init_rust_scope_repo(tmp_path)
+    if kind == "tracked":
+        (repo / "crates/revops/src/config_resolve.rs").write_text("dirty\n")
+    else:
+        (repo / "crates/revops/src/new_authority.rs").write_text("dirty\n")
+    with pytest.raises(ValueError, match="Rust release input scope is dirty"):
+        module.rust_source_identity(repo)
+
+
 def test_provenance_refuses_an_uncommitted_rust_main_replacement(tmp_path):
     module = load_generator()
     main = tmp_path / "crates" / "revops" / "src" / "main.rs"
@@ -316,7 +377,7 @@ def test_provenance_refuses_an_uncommitted_rust_main_replacement(tmp_path):
         capture_output=True,
     )
     main.write_text("fn main() { panic!(\"dirty\"); }\n")
-    with pytest.raises(ValueError, match="main.rs is not committed"):
+    with pytest.raises(ValueError, match="Rust release input scope is dirty"):
         module.rust_source_identity(tmp_path)
 
 
@@ -327,32 +388,20 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 6
+    assert inventory["provenance"]["generator_version"] == 7
+    identity = load_generator().rust_source_identity(ROOT)
+    for key in (
+        "rust_source_commit",
+        "rust_source_tree",
+        "rust_release_scope_sha256",
+        "rust_release_file_count",
+        "rust_main_blob_oid",
+        "rust_main_sha256",
+    ):
+        assert inventory["provenance"][key] == identity[key]
+    assert len(identity["rust_release_scope_sha256"]) == 64
+    assert identity["rust_release_file_count"] > 150
     assert "rust_audit_base_commit" not in inventory["provenance"]
-    source_commit = subprocess.run(
-        [
-            "git", "-C", str(ROOT), "log", "-1", "--format=%H", "--",
-            "crates/revops/src/main.rs",
-        ],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    source_tree = subprocess.run(
-        ["git", "-C", str(ROOT), "rev-parse", f"{source_commit}^{{tree}}"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    source_blob = subprocess.run(
-        ["git", "-C", str(ROOT), "hash-object", "crates/revops/src/main.rs"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    assert inventory["provenance"]["rust_source_commit"] == source_commit
-    assert inventory["provenance"]["rust_source_tree"] == source_tree
-    assert inventory["provenance"]["rust_main_blob_oid"] == source_blob
     assert set(inventory["provenance"]["source_sha256"]) == set(
         load_generator().production_python_files(PYTHON_REPO, PYTHON_COMMIT)
     )
