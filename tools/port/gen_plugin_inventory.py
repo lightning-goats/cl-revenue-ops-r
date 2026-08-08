@@ -790,6 +790,7 @@ def _require_clean_rust_release_scope(repo_root: Path) -> None:
         "status",
         "--porcelain=v1",
         "--untracked-files=all",
+        "--ignored=matching",
         "--",
         *RUST_RELEASE_PATHS,
     )

@@ -90,14 +90,23 @@ def test_provenance_changes_after_committed_non_main_rust_change(tmp_path):
     assert after["rust_release_scope_sha256"] != before["rust_release_scope_sha256"]
 
 
-@pytest.mark.parametrize("kind", ["tracked", "untracked"])
+@pytest.mark.parametrize("kind", ["tracked", "untracked", "ignored"])
 def test_provenance_refuses_dirty_scoped_input(tmp_path, kind):
     module = load_generator()
     repo = init_rust_scope_repo(tmp_path)
     if kind == "tracked":
         (repo / "crates/revops/src/config_resolve.rs").write_text("dirty\n")
-    else:
+    elif kind == "untracked":
         (repo / "crates/revops/src/new_authority.rs").write_text("dirty\n")
+    else:
+        (repo / ".gitignore").write_text("crates/revops/src/generated.rs\n")
+        subprocess.run(["git", "-C", str(repo), "add", ".gitignore"], check=True)
+        subprocess.run(
+            ["git", "-C", str(repo), "-c", "user.name=ScopeTest", "-c",
+             "user.email=scope@example.invalid", "commit", "-m", "ignore generated"],
+            check=True, capture_output=True,
+        )
+        (repo / "crates/revops/src/generated.rs").write_text("dirty\n")
     with pytest.raises(ValueError, match="Rust release input scope is dirty"):
         module.rust_source_identity(repo)
 ```
@@ -112,7 +121,7 @@ REVOPS_PYTHON_REPO=/home/sat/bin/cl_revenue_ops pytest -q \
   tools/tests/test_gen_plugin_inventory.py::test_provenance_refuses_dirty_scoped_input
 ```
 
-Expected: FAIL because `rust_release_scope_sha256` does not exist and non-`main.rs` dirt is not rejected.
+Expected: FAIL because `rust_release_scope_sha256` does not exist and non-`main.rs`, including ignored untracked, dirt is not rejected.
 
 - [ ] **Step 3: Implement deterministic scoped identity**
 
@@ -210,11 +219,13 @@ Set `GENERATOR_VERSION = 7` and do not regenerate the inventory yet.
 
 ```bash
 git add tools/port/gen_plugin_inventory.py tools/tests/test_gen_plugin_inventory.py
+git add docs/superpowers/specs/2026-08-08-readiness-provenance-retired-authority-remediation-design.md \
+  docs/superpowers/plans/2026-08-08-readiness-provenance-retired-authority-remediation.md
 git diff --cached --check
 git commit -m "fix: bind readiness to Rust release inputs"
 ```
 
-Expected: one commit containing only generator and test changes. The checked-in inventory is intentionally stale until Task 3.
+Expected: one commit containing generator, test, and aligned design/plan contract changes. The checked-in inventory is intentionally stale until Task 3.
 
 ### Task 2: Emit retired-authority receipts and mode-qualified diagnostics
 

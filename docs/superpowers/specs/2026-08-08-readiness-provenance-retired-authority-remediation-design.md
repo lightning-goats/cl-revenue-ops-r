@@ -80,7 +80,7 @@ The source identity contains:
 Before producing artifacts, the generator fails with exit status 2 when:
 
 - any scoped tracked file differs from `HEAD` in the index or working tree;
-- a non-ignored untracked file exists within a scoped path; or
+- an ignored or non-ignored untracked file exists within a scoped path; or
 - the scoped file set or a scoped file cannot be resolved from Git.
 
 `--check` compares the generated scoped identity with the checked-in artifact.
@@ -160,7 +160,7 @@ Regression tests are written and observed failing before generator changes:
 
 1. A committed change to a scoped non-`main.rs` Rust file changes provenance
    and makes the prior checked artifact stale.
-2. Dirty tracked and non-ignored untracked scoped inputs fail closed.
+2. Dirty tracked and ignored or non-ignored untracked scoped inputs fail closed.
 3. The exact retained and retired boundary sets are complete and disjoint.
 4. Removing a required retired record or injecting a retired path, manifest
    alias, action literal, or constructor wire produces a blocker or generation
