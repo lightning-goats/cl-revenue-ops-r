@@ -327,7 +327,7 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 5
+    assert inventory["provenance"]["generator_version"] == 6
     assert "rust_audit_base_commit" not in inventory["provenance"]
     source_commit = subprocess.run(
         [
@@ -438,20 +438,47 @@ def test_readiness_blockers_name_real_missing_evidence():
     assert ("release_evidence", "exact_binary_72h") in blockers
 
 
-def test_require_retained_v3_ready_exits_three_with_typed_blockers():
-    completed = subprocess.run(
+def test_require_retained_v3_ready_exits_three_with_typed_blockers(tmp_path):
+    main = tmp_path / "crates" / "revops" / "src" / "main.rs"
+    main.parent.mkdir(parents=True)
+    main.write_text((ROOT / "crates" / "revops" / "src" / "main.rs").read_text())
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", str(main)], check=True)
+    subprocess.run(
         [
-            sys.executable,
-            str(SCRIPT),
-            "--python-repo",
-            str(PYTHON_REPO),
-            "--python-commit",
-            PYTHON_COMMIT,
-            "--repo-root",
-            str(ROOT),
-            "--check",
-            "--require-retained-v3-ready",
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=ReadinessContract",
+            "-c",
+            "user.email=readiness@example.invalid",
+            "commit",
+            "-m",
+            "fixture",
         ],
+        check=True,
+        capture_output=True,
+    )
+    common_args = [
+        sys.executable,
+        str(SCRIPT),
+        "--python-repo",
+        str(PYTHON_REPO),
+        "--python-commit",
+        PYTHON_COMMIT,
+        "--repo-root",
+        str(tmp_path),
+    ]
+    generated = subprocess.run(
+        common_args,
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert generated.returncode == 0, generated.stderr or generated.stdout
+    completed = subprocess.run(
+        [*common_args, "--check", "--require-retained-v3-ready"],
         check=False,
         capture_output=True,
         text=True,

@@ -22,7 +22,7 @@ from typing import Any
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 5
+GENERATOR_VERSION = 6
 
 RPC_BOUNDARY_BY_METHOD = {
     "askrene-age": "askrene_age",
@@ -625,9 +625,11 @@ def boundary(
     owner_task: str,
     rust_adapter: str | None = None,
     rust_transport: str = "missing",
+    requirement: str = "retained_required",
 ) -> dict[str, Any]:
     return {
         "id": boundary_id,
+        "requirement": requirement,
         "python_evidence": evidence,
         "rust_adapter": rust_adapter,
         "rust_transport": rust_transport,
@@ -777,6 +779,96 @@ def rust_source_identity(repo_root: Path) -> dict[str, str]:
         "rust_main_sha256": sha256((repo_root / relative).read_bytes()),
     }
 
+
+def _blocker(kind: str, item_id: str, actual: str, required: str) -> dict[str, str]:
+    return {"kind": kind, "id": item_id, "actual": actual, "required": required}
+
+
+def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
+    rpcs = inventory["python_rpcs"]
+    loops = inventory["loops"]
+    boundaries = [
+        row
+        for row in inventory["external_boundaries"]
+        if row["requirement"] == "retained_required"
+    ]
+    blockers: list[dict[str, str]] = []
+    for rpc in rpcs:
+        state = rpc["state"]
+        if state["effective"] != "full":
+            blockers.append(
+                _blocker("rpc_effective", rpc["name"], state["effective"], "full")
+            )
+        if state["review"] != "passed":
+            blockers.append(
+                _blocker("rpc_review", rpc["name"], state["review"], "passed")
+            )
+    for loop in loops:
+        state = loop["rust_state"]
+        if state["effective"] != "full":
+            blockers.append(
+                _blocker("loop_effective", loop["name"], state["effective"], "full")
+            )
+        if state["review"] != "passed":
+            blockers.append(
+                _blocker("loop_review", loop["name"], state["review"], "passed")
+            )
+        if state["soak"] != "passed":
+            blockers.append(
+                _blocker("loop_soak", loop["name"], state["soak"], "passed")
+            )
+    for row in boundaries:
+        if row["rust_transport"] != "local_fake_proven":
+            blockers.append(
+                _blocker(
+                    "boundary_transport",
+                    row["id"],
+                    row["rust_transport"],
+                    "local_fake_proven",
+                )
+            )
+    blockers.append(
+        _blocker("release_evidence", "exact_binary_72h", "missing", "passed")
+    )
+    blockers.sort(key=lambda row: (row["kind"], row["id"]))
+    full = sum(row["state"]["effective"] == "full" for row in rpcs)
+    reviewed_full = sum(
+        row["state"]["effective"] == "full"
+        and row["state"]["review"] == "passed"
+        for row in rpcs
+    )
+    return {
+        "schema_version": 1,
+        "canonical_rpcs": {
+            "total": len(rpcs),
+            "full": full,
+            "reviewed_full": reviewed_full,
+            "promotion_ready": 0,
+        },
+        "retained_loops": {
+            "total": len(loops),
+            "effective": sum(
+                row["rust_state"]["effective"] == "full" for row in loops
+            ),
+            "reviewed": sum(
+                row["rust_state"]["review"] == "passed" for row in loops
+            ),
+            "soaked": sum(row["rust_state"]["soak"] == "passed" for row in loops),
+        },
+        "retained_external_boundaries": {
+            "total": len(boundaries),
+            "transport_proven": sum(
+                row["rust_transport"] == "local_fake_proven" for row in boundaries
+            ),
+            "missing": sum(
+                row["rust_transport"] == "missing" for row in boundaries
+            ),
+        },
+        "promotion_ready": not blockers,
+        "blockers": blockers,
+    }
+
+
 def generate(
     python_repo: Path, python_commit: str, repo_root: Path
 ) -> dict[str, Any]:
@@ -813,7 +905,7 @@ def generate(
         },
     }
     inventory = {
-        "schema_version": 1,
+        "schema_version": 2,
         "provenance": provenance,
         "python_rpcs": rpcs,
         "rust_only_methods": sorted(rust_only),
@@ -833,6 +925,7 @@ def generate(
         },
         "external_boundaries": external_boundaries(sources),
     }
+    inventory["readiness"] = readiness_summary(inventory)
     parameter_contract = {
         "schema_version": 1,
         "python_source_commit": python_commit,
@@ -867,6 +960,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--python-commit", default=DEFAULT_PYTHON_COMMIT)
     parser.add_argument("--repo-root", type=Path, required=True)
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--require-retained-v3-ready", action="store_true")
     args = parser.parse_args(argv)
     try:
         artifacts = generate(args.python_repo, args.python_commit, args.repo_root)
@@ -890,6 +984,11 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
+    if args.require_retained_v3_ready:
+        readiness = artifacts["fixtures/port/plugin_inventory.json"]["readiness"]
+        if not readiness["promotion_ready"]:
+            print(json.dumps(readiness, sort_keys=True), file=sys.stderr)
+            return 3
     return 0
 
 
