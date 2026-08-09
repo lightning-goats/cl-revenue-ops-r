@@ -322,9 +322,18 @@ def test_observational_git_subprocess_exclusion_is_exact_and_documented():
     assert "subprocess_exec" not in {
         entry["id"] for entry in inventory["external_boundaries"]
     }
-    assert "boltzcli" not in {
-        entry["id"] for entry in inventory["external_boundaries"]
+    retired = {
+        entry["id"]
+        for entry in inventory["external_boundaries"]
+        if entry["requirement"] == "retired_or_replaced"
     }
+    retained = {
+        entry["id"]
+        for entry in inventory["external_boundaries"]
+        if entry["requirement"] == "retained_required"
+    }
+    assert "boltzcli" in retired
+    assert "boltzcli" not in retained
 
 
 def test_reachability_never_implies_independent_review():
@@ -859,27 +868,7 @@ def test_readiness_blockers_name_real_missing_evidence():
 
 
 def test_require_retained_v3_ready_exits_three_with_typed_blockers(tmp_path):
-    main = tmp_path / "crates" / "revops" / "src" / "main.rs"
-    main.parent.mkdir(parents=True)
-    main.write_text((ROOT / "crates" / "revops" / "src" / "main.rs").read_text())
-    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
-    subprocess.run(["git", "-C", str(tmp_path), "add", str(main)], check=True)
-    subprocess.run(
-        [
-            "git",
-            "-C",
-            str(tmp_path),
-            "-c",
-            "user.name=ReadinessContract",
-            "-c",
-            "user.email=readiness@example.invalid",
-            "commit",
-            "-m",
-            "fixture",
-        ],
-        check=True,
-        capture_output=True,
-    )
+    repo = committed_rust_scope(tmp_path)
     common_args = [
         sys.executable,
         str(SCRIPT),
@@ -888,7 +877,7 @@ def test_require_retained_v3_ready_exits_three_with_typed_blockers(tmp_path):
         "--python-commit",
         PYTHON_COMMIT,
         "--repo-root",
-        str(tmp_path),
+        str(repo),
     ]
     generated = subprocess.run(
         common_args,
