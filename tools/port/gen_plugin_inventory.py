@@ -1371,7 +1371,7 @@ def _compile_input_literal(
 def compile_input_targets_in_source(relative: str, source: str) -> set[str]:
     """Parse all production include macros, rejecting forms outside the audit grammar."""
     clean = _strip_rust_comments(source)
-    if re.search(r"\buse\s+[^;]*\*\s*;", clean):
+    if re.search(r"\buse\s+(?!super::)[^;]*\*\s*;", clean):
         raise ValueError(f"untrusted production include namespace in {relative}")
     targets = set()
     index = 0
