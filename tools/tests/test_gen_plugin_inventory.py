@@ -572,7 +572,7 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 13
+    assert inventory["provenance"]["generator_version"] == 14
     identity = load_generator().rust_source_identity(ROOT)
     for key in (
         "rust_source_commit",
@@ -818,6 +818,34 @@ def test_compile_input_discovery_rejects_unsupported_include_source_forms(source
         load_generator().compile_input_targets_in_source(
             "crates/revops/src/bad.rs", source
         )
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        '#[path = "../../../scratchpad/authority.rs"] mod authority;\n',
+        '#[cfg_attr(unix, path = "../../../scratchpad/authority.rs")] mod authority;\n',
+    ),
+)
+def test_compile_input_discovery_rejects_path_module_attributes(source):
+    module = load_generator()
+
+    with pytest.raises(ValueError, match="production path attribute"):
+        module.compile_input_targets_in_source(
+            "crates/revops/src/main.rs", source
+        )
+
+
+def test_compile_input_discovery_ignores_path_text_in_comments_and_literals():
+    module = load_generator()
+    source = '''
+// #[path = "../../../scratchpad/comment.rs"] mod comment;
+const TEXT: &str = "#[path = \\"../../../scratchpad/string.rs\\"]";
+'''
+
+    assert not module.compile_input_targets_in_source(
+        "crates/revops/src/main.rs", source
+    )
 
 
 @pytest.mark.parametrize(
@@ -1102,11 +1130,14 @@ def test_retired_authority_rejects_injected_channel_lifecycle_action(tmp_path):
     assert "production_action_literals_absent" in channel_lifecycle["failures"]
 
 
-def test_retired_authority_rejects_static_composition_of_action_method(tmp_path):
+@pytest.mark.parametrize("macro_path", ("concat", "std::concat"))
+def test_retired_authority_rejects_static_composition_of_action_method(
+    tmp_path, macro_path
+):
     repo = committed_rust_scope(tmp_path)
     relative = "crates/revops/src/main.rs"
     source = (repo / relative).read_text()
-    source += '\nconst RETIRED_METHOD: &str = concat!("fund", "channel");\n'
+    source += f'\nconst RETIRED_METHOD: &str = {macro_path}!("fund", "channel");\n'
     commit_scope_file(repo, relative, source, "compose retired action")
 
     module = load_generator()
@@ -1117,6 +1148,51 @@ def test_retired_authority_rejects_static_composition_of_action_method(tmp_path)
     )
     assert channel_lifecycle["proof_status"] == "failed"
     assert "production_action_literals_absent" in channel_lifecycle["failures"]
+
+
+def test_static_concat_outputs_accepts_exact_builtin_paths_not_aliases():
+    module = load_generator()
+    source = """
+const BARE: &str = concat!("fund", "channel");
+const STD: &str = std::concat!("c", "lose");
+const ABS_STD: &str = ::std::concat!("p", "ay");
+const CORE: &str = core::concat!("c", "onnect");
+const ABS_CORE: &str = ::core::concat!("b", "oltzcli");
+"""
+
+    assert module._static_concat_outputs("crates/revops/src/main.rs", source) == {
+        "fundchannel",
+        "close",
+        "pay",
+        "connect",
+        "boltzcli",
+    }
+
+
+def test_static_concat_outputs_ignores_non_macro_concat_paths():
+    module = load_generator()
+    source = 'const VALUE: fn(&str) -> String = module::concat;\n'
+
+    assert not module._static_concat_outputs(
+        "crates/revops/src/main.rs", source
+    )
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        'const VALUE: &str = macro_alias::concat!("fund", "channel");\n',
+        'const VALUE: &str = crate::std::concat!("fund", "channel");\n',
+        'use std::concat as join; const VALUE: &str = join!("fund", "channel");\n',
+        'use std::{concat as join}; const VALUE: &str = join!("fund", "channel");\n',
+        'macro_rules! concat { ($value:literal) => { "fundchannel" } }\n',
+    ),
+)
+def test_static_concat_outputs_rejects_nonbuiltin_paths_and_imports(source):
+    module = load_generator()
+
+    with pytest.raises(ValueError, match="production concat"):
+        module._static_concat_outputs("crates/revops/src/main.rs", source)
 
 
 @pytest.mark.parametrize(

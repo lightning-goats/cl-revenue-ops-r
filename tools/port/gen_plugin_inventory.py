@@ -24,7 +24,7 @@ from typing import Any, NamedTuple
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 13
+GENERATOR_VERSION = 14
 INVENTORY_SCHEMA_VERSION = 3
 READINESS_SCHEMA_VERSION = 2
 
@@ -1518,10 +1518,37 @@ def _compile_input_literal(
     return source[index + 1 : end], end + 1
 
 
+def _has_production_path_attribute(tokens: tuple[RustToken, ...]) -> bool:
+    """Recognize direct or cfg_attr-mediated module path overrides."""
+    for start in range(len(tokens) - 2):
+        if tokens[start].value != "#" or tokens[start + 1].value != "[":
+            continue
+        depth = 0
+        attribute = []
+        for token in tokens[start + 1 :]:
+            if token.value == "[":
+                depth += 1
+                continue
+            if token.value == "]":
+                depth -= 1
+                if depth == 0:
+                    break
+            if depth == 1:
+                attribute.append(token.value)
+        if attribute and (
+            attribute[0] == "path"
+            or (attribute[0] == "cfg_attr" and "path" in attribute)
+        ):
+            return True
+    return False
+
+
 def compile_input_targets_in_source(relative: str, source: str) -> set[str]:
     """Parse all production include macros, rejecting forms outside the audit grammar."""
     clean = _strip_rust_comments(source)
     _, tokens = _rust_code_tokens(clean)
+    if _has_production_path_attribute(tokens):
+        raise ValueError(f"unsupported production path attribute in {relative}")
     targets = set()
     index = 0
     while index < len(clean):
@@ -1874,10 +1901,71 @@ def _literal_occurrences(
     return tuple(sorted(occurrences))
 
 
+def _is_builtin_concat_path(
+    tokens: tuple[RustToken, ...], concat_start: int
+) -> bool:
+    """Accept only bare, root, std, and core paths to the builtin concat macro."""
+    token_index = next(
+        (
+            index
+            for index, token in enumerate(tokens)
+            if token.start == concat_start
+        ),
+        None,
+    )
+    if token_index is None:
+        return False
+    if token_index == 0 or tokens[token_index - 1].value != "::":
+        return True
+    if token_index == 1:
+        return True
+    namespace_index = token_index - 2
+    namespace = tokens[namespace_index].value
+    if namespace not in {"std", "core"}:
+        return namespace in RUST_ROOT_PATH_PREDECESSORS
+    if namespace_index == 0:
+        return True
+    predecessor = tokens[namespace_index - 1].value
+    if predecessor != "::":
+        return predecessor in RUST_ROOT_PATH_PREDECESSORS
+    if namespace_index == 1:
+        return True
+    return tokens[namespace_index - 2].value in RUST_ROOT_PATH_PREDECESSORS
+
+
+def _has_production_concat_binding(tokens: tuple[RustToken, ...]) -> bool:
+    """Detect imports or definitions that can rename or shadow builtin concat."""
+    values = tuple(token.value for token in tokens)
+    if any(
+        values[index : index + 3] == ("macro_rules", "!", "concat")
+        for index in range(len(values) - 2)
+    ):
+        return True
+    for use_index, token in enumerate(tokens):
+        if token.value != "use":
+            continue
+        statement_end = next(
+            (
+                index
+                for index in range(use_index + 1, len(tokens))
+                if tokens[index].value == ";"
+            ),
+            len(tokens),
+        )
+        if any(
+            candidate.value == "concat"
+            for candidate in tokens[use_index + 1 : statement_end]
+        ):
+            return True
+    return False
+
+
 def _static_concat_outputs(relative: str, source: str) -> set[str]:
-    """Evaluate direct builtin concat! calls made only from string literals."""
+    """Evaluate builtin concat! calls made only from string literals."""
     clean = _strip_rust_comments(source)
     _, tokens = _rust_code_tokens(clean)
+    if _has_production_concat_binding(tokens):
+        raise ValueError(f"unsupported production concat binding in {relative}")
     outputs = set()
     index = 0
     while index < len(clean):
@@ -1893,13 +1981,13 @@ def _static_concat_outputs(relative: str, source: str) -> set[str]:
             index += 1
             continue
         index = match.end()
-        if match.group() != "concat" or _has_nonroot_include_qualifier(
-            tokens, match.start()
-        ):
+        if match.group() != "concat":
             continue
         cursor = _skip_compile_input_whitespace(clean, index)
         if cursor >= len(clean) or clean[cursor] != "!":
             continue
+        if not _is_builtin_concat_path(tokens, match.start()):
+            raise ValueError(f"untrusted production concat namespace in {relative}")
         cursor = _skip_compile_input_whitespace(clean, cursor + 1)
         if cursor >= len(clean) or clean[cursor] not in "([{":
             continue
