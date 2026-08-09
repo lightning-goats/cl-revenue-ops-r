@@ -442,6 +442,10 @@ def init_rust_scope_repo(tmp_path: Path) -> Path:
         ),
         "crates/revops/src/main.rs": "fn main() {}\n",
         "crates/revops/src/config_resolve.rs": "pub const VALUE: u8 = 1;\n",
+        "fixtures/options.json": "{}\n",
+        "fixtures/port/rpc_params.json": "{}\n",
+        "fixtures/config_types.json": "{}\n",
+        "fixtures/pyfloat.json": "{}\n",
         "tools/port/gen_plugin_inventory.py": "GENERATOR_VERSION = 7\n",
     }
     for relative, content in files.items():
@@ -461,12 +465,22 @@ def init_rust_scope_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_provenance_changes_after_committed_non_main_rust_change(tmp_path):
+@pytest.mark.parametrize(
+    "relative",
+    (
+        "crates/revops/src/config_resolve.rs",
+        "fixtures/options.json",
+        "fixtures/port/rpc_params.json",
+        "fixtures/config_types.json",
+        "fixtures/pyfloat.json",
+    ),
+)
+def test_provenance_changes_after_committed_release_input_change(tmp_path, relative):
     module = load_generator()
     repo = init_rust_scope_repo(tmp_path)
     before = module.rust_source_identity(repo)
-    target = repo / "crates/revops/src/config_resolve.rs"
-    target.write_text("pub const VALUE: u8 = 2;\n")
+    target = repo / relative
+    target.write_text(target.read_text() + " \n")
     subprocess.run(["git", "-C", str(repo), "add", str(target)], check=True)
     subprocess.run(
         [
@@ -481,16 +495,27 @@ def test_provenance_changes_after_committed_non_main_rust_change(tmp_path):
     assert after["rust_release_scope_sha256"] != before["rust_release_scope_sha256"]
 
 
-@pytest.mark.parametrize("kind", ["tracked", "untracked", "ignored"])
-def test_provenance_refuses_dirty_scoped_input(tmp_path, kind):
+@pytest.mark.parametrize(
+    ("kind", "relative"),
+    (
+        ("tracked", "crates/revops/src/config_resolve.rs"),
+        ("tracked", "fixtures/options.json"),
+        ("tracked", "fixtures/port/rpc_params.json"),
+        ("tracked", "fixtures/config_types.json"),
+        ("tracked", "fixtures/pyfloat.json"),
+        ("untracked", "crates/revops/src/new_authority.rs"),
+        ("ignored", "crates/revops/src/generated.rs"),
+    ),
+)
+def test_provenance_refuses_dirty_scoped_input(tmp_path, kind, relative):
     module = load_generator()
     repo = init_rust_scope_repo(tmp_path)
     if kind == "tracked":
-        (repo / "crates/revops/src/config_resolve.rs").write_text("dirty\n")
+        (repo / relative).write_text("dirty\n")
     elif kind == "untracked":
-        (repo / "crates/revops/src/new_authority.rs").write_text("dirty\n")
+        (repo / relative).write_text("dirty\n")
     else:
-        (repo / ".gitignore").write_text("crates/revops/src/generated.rs\n")
+        (repo / ".gitignore").write_text(f"{relative}\n")
         subprocess.run(["git", "-C", str(repo), "add", ".gitignore"], check=True)
         subprocess.run(
             [
@@ -500,7 +525,7 @@ def test_provenance_refuses_dirty_scoped_input(tmp_path, kind):
             check=True,
             capture_output=True,
         )
-        (repo / "crates/revops/src/generated.rs").write_text("dirty\n")
+        (repo / relative).write_text("dirty\n")
     with pytest.raises(ValueError, match="Rust release input scope is dirty"):
         module.rust_source_identity(repo)
 
@@ -532,7 +557,7 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 7
+    assert inventory["provenance"]["generator_version"] == 8
     identity = load_generator().rust_source_identity(ROOT)
     for key in (
         "rust_source_commit",
@@ -552,6 +577,74 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     assert all(
         len(digest) == 64
         for digest in inventory["provenance"]["source_sha256"].values()
+    )
+
+
+def compatible_python_repo_with_unapproved_empty_commit(tmp_path: Path) -> tuple[Path, str]:
+    repo = tmp_path / "python-authority"
+    subprocess.run(
+        ["git", "clone", "--no-checkout", str(PYTHON_REPO), str(repo)],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(repo), "checkout", "-b", "candidate", PYTHON_COMMIT],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        [
+            "git", "-C", str(repo), "-c", "user.name=AuthorityTest",
+            "-c", "user.email=authority@example.invalid", "commit", "--allow-empty",
+            "-m", "compatible but unapproved",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    unapproved = subprocess.run(
+        ["git", "-C", str(repo), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    return repo, unapproved
+
+
+def test_python_authority_ref_is_canonicalized_and_must_be_approved(tmp_path):
+    module = load_generator()
+    python_repo, unapproved = compatible_python_repo_with_unapproved_empty_commit(tmp_path)
+
+    for ref in (unapproved, "HEAD", "candidate", f"{unapproved}^{{commit}}"):
+        with pytest.raises(ValueError, match="approved Python authority commit"):
+            module.generate(python_repo, ref, ROOT)
+
+    generated = module.generate(
+        python_repo, PYTHON_COMMIT, committed_rust_scope(tmp_path / "rust")
+    )
+    assert (
+        generated["fixtures/port/plugin_inventory.json"]["provenance"]
+        ["python_source_commit"]
+        == PYTHON_COMMIT
+    )
+
+
+def test_all_production_include_targets_are_bound_to_release_scope():
+    module = load_generator()
+    assert module.production_external_include_targets(ROOT) == {
+        "fixtures/options.json",
+        "fixtures/port/rpc_params.json",
+        "fixtures/config_types.json",
+        "fixtures/pyfloat.json",
+    }
+    assert module.production_include_targets(ROOT) <= set(module.rust_release_files(ROOT))
+
+
+def test_parity_checklist_names_current_inventory_and_readiness_schemas():
+    module = load_generator()
+    checklist = (ROOT / "docs/port/PARITY-CHECKLIST.md").read_text()
+    assert (
+        f"artifact schema {module.INVENTORY_SCHEMA_VERSION} with readiness schema "
+        f"{module.READINESS_SCHEMA_VERSION}" in checklist
     )
 
 

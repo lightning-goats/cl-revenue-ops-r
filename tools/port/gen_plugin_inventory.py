@@ -14,6 +14,7 @@ import argparse
 import ast
 import hashlib
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -22,7 +23,9 @@ from typing import Any, NamedTuple
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 7
+GENERATOR_VERSION = 8
+INVENTORY_SCHEMA_VERSION = 3
+READINESS_SCHEMA_VERSION = 2
 
 RUST_RELEASE_PATHS = (
     "Cargo.toml",
@@ -30,7 +33,15 @@ RUST_RELEASE_PATHS = (
     "rust-toolchain.toml",
     ".cargo",
     "crates",
+    "fixtures/options.json",
+    "fixtures/port/rpc_params.json",
+    "fixtures/config_types.json",
+    "fixtures/pyfloat.json",
     "tools/port/gen_plugin_inventory.py",
+)
+
+RUST_INCLUDE_LITERAL = re.compile(
+    r'include_(?:str|bytes)!\s*\(\s*"([^"\\]+)"\s*\)'
 )
 
 class RetiredAuthorityContract(NamedTuple):
@@ -1057,6 +1068,22 @@ def git_text(repo: Path, *args: str) -> str:
     return result.stdout.strip()
 
 
+def canonical_python_commit(repo_root: Path, requested_ref: str) -> str:
+    """Resolve the Python input to its commit object and enforce the approved pin."""
+    try:
+        resolved = git_text(
+            repo_root, "rev-parse", "--verify", f"{requested_ref}^{{commit}}"
+        )
+    except RuntimeError as error:
+        raise ValueError(f"invalid Python authority revision: {requested_ref}") from error
+    if resolved != DEFAULT_PYTHON_COMMIT:
+        raise ValueError(
+            "Python authority revision must resolve to the approved Python "
+            f"authority commit {DEFAULT_PYTHON_COMMIT}, got {resolved}"
+        )
+    return resolved
+
+
 def rust_release_files(repo_root: Path, commit: str = "HEAD") -> tuple[str, ...]:
     output = git_text(
         repo_root, "ls-tree", "-r", "--name-only", commit, "--", *RUST_RELEASE_PATHS
@@ -1067,12 +1094,50 @@ def rust_release_files(repo_root: Path, commit: str = "HEAD") -> tuple[str, ...]
         "Cargo.lock",
         "rust-toolchain.toml",
         "crates/revops/src/main.rs",
+        "fixtures/options.json",
+        "fixtures/port/rpc_params.json",
+        "fixtures/config_types.json",
+        "fixtures/pyfloat.json",
         "tools/port/gen_plugin_inventory.py",
     }
     missing = sorted(required - set(files))
     if missing:
         raise ValueError(f"Rust release input scope is incomplete: missing={missing}")
     return files
+
+
+def production_include_targets(
+    repo_root: Path, files: tuple[str, ...] | None = None
+) -> set[str]:
+    """Return committed production compile-time include targets as repo paths."""
+    release_files = rust_release_files(repo_root) if files is None else files
+    targets = set()
+    for relative in release_files:
+        if not (relative.startswith("crates/") and "/src/" in relative):
+            continue
+        if not relative.endswith(".rs"):
+            continue
+        for target in RUST_INCLUDE_LITERAL.findall(
+            git_show(repo_root, "HEAD", relative).decode("utf-8")
+        ):
+            resolved = posixpath.normpath(
+                posixpath.join(posixpath.dirname(relative), target)
+            )
+            if resolved.startswith("../"):
+                raise ValueError(
+                    f"production include target escapes repository: {relative}: {target}"
+                )
+            targets.add(resolved)
+    return targets
+
+
+def production_external_include_targets(repo_root: Path) -> set[str]:
+    """Return production include targets outside the Rust crates directory."""
+    return {
+        target
+        for target in production_include_targets(repo_root)
+        if not target.startswith("crates/")
+    }
 
 
 def _require_clean_rust_release_scope(repo_root: Path) -> None:
@@ -1092,6 +1157,12 @@ def _require_clean_rust_release_scope(repo_root: Path) -> None:
 def rust_source_identity(repo_root: Path) -> dict[str, Any]:
     _require_clean_rust_release_scope(repo_root)
     files = rust_release_files(repo_root)
+    missing_include_targets = sorted(production_include_targets(repo_root, files) - set(files))
+    if missing_include_targets:
+        raise ValueError(
+            "Rust release input scope omits production include targets: "
+            f"missing={missing_include_targets}"
+        )
     source_commit = git_text(
         repo_root, "log", "-1", "--format=%H", "--", *RUST_RELEASE_PATHS
     )
@@ -1900,7 +1971,7 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
         for row in rpcs
     )
     return {
-        "schema_version": 2,
+        "schema_version": READINESS_SCHEMA_VERSION,
         "canonical_rpcs": {
             "total": len(rpcs),
             "full": full,
@@ -1950,6 +2021,7 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
 def generate(
     python_repo: Path, python_commit: str, repo_root: Path
 ) -> dict[str, Any]:
+    python_commit = canonical_python_commit(python_repo, python_commit)
     production_files = production_python_files(python_repo, python_commit)
     sources = {
         path: git_show(python_repo, python_commit, path) for path in production_files
@@ -1986,7 +2058,7 @@ def generate(
         },
     }
     inventory = {
-        "schema_version": 3,
+        "schema_version": INVENTORY_SCHEMA_VERSION,
         "provenance": provenance,
         "python_rpcs": rpcs,
         "rust_only_methods": rust_only_method_records(repo_root, rust_only),

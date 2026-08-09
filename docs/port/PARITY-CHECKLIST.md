@@ -30,8 +30,7 @@ their RPC/option/loop counts and executor instructions are not current targets.
 
 ## Active retained-v3 readiness
 
-The generated source of truth is `fixtures/port/plugin_inventory.json` schema
-2. Current baseline: **7/39 full RPC contracts, 4/39 independently reviewed
+The generated source of truth is `fixtures/port/plugin_inventory.json` artifact schema 3 with readiness schema 2. Current baseline: **7/39 full RPC contracts, 4/39 independently reviewed
 full contracts, 0/39 promotion-ready; 5/5 loops effective, 1/5 reviewed and
 soaked; 2/17 retained external boundaries local-fake proven, 15/17 missing.**
 The release is not promotion-ready. The generator's readiness-required check
