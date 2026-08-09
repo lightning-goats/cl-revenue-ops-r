@@ -37,6 +37,30 @@ def load_generator():
     return module
 
 
+def test_rust_item_parser_distinguishes_lifetimes_from_character_literals():
+    module = load_generator()
+    source = '''fn receipt() {
+    let _: &'static str = "retained";
+    // can't be parsed as a character literal.
+}
+'''
+
+    items = module._rust_function_items(source)
+
+    assert [item.name for item in items] == ["receipt"]
+    assert "can't" not in items[0].body
+
+
+def test_retired_evidence_anchors_use_non_generic_test_functions():
+    module = load_generator()
+    for anchor, _ in module.RETIRED_EVIDENCE_ANCHOR_FINGERPRINTS:
+        relative, function_name = anchor.split("::", maxsplit=1)
+        source = (ROOT / relative).read_text()
+
+        assert f"fn {function_name}(" in source
+        assert f"fn {function_name}<" not in source
+
+
 def names_digest(names):
     return hashlib.sha256("\n".join(sorted(names)).encode()).hexdigest()
 
@@ -46,7 +70,7 @@ def generated_inventory():
     return module.generate(PYTHON_REPO, PYTHON_COMMIT, ROOT)
 
 
-def generated_from_committed_scope(tmp_path: Path) -> dict[str, Any]:
+def committed_rust_scope(tmp_path: Path) -> Path:
     module = load_generator()
     for relative in module.rust_release_files(ROOT):
         source = ROOT / relative
@@ -71,7 +95,34 @@ def generated_from_committed_scope(tmp_path: Path) -> dict[str, Any]:
         check=True,
         capture_output=True,
     )
-    return module.generate(PYTHON_REPO, PYTHON_COMMIT, tmp_path)
+    return tmp_path
+
+
+def generated_from_committed_scope(tmp_path: Path) -> dict[str, Any]:
+    module = load_generator()
+    return module.generate(PYTHON_REPO, PYTHON_COMMIT, committed_rust_scope(tmp_path))
+
+
+def commit_scope_file(repo: Path, relative: str, content: str, message: str) -> None:
+    target = repo / relative
+    target.write_text(content)
+    subprocess.run(["git", "-C", str(repo), "add", relative], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repo),
+            "-c",
+            "user.name=ReceiptTest",
+            "-c",
+            "user.email=receipt@example.invalid",
+            "commit",
+            "-m",
+            message,
+        ],
+        check=True,
+        capture_output=True,
+    )
 
 
 RETIRED_BOUNDARY_IDS = {
@@ -82,6 +133,24 @@ RETIRED_BOUNDARY_IDS = {
     "close",
     "pay",
     "signmessage",
+}
+
+EVIDENCE_ANCHOR_FINGERPRINTS = {
+    "crates/revops/tests/liquidity_authority_decommission.rs::"
+    "retired_executor_sources_are_physically_absent": (
+        "4c526515c833f405ebee68ed506d8e55f3c9d73570469ef7b29c93c13cadd8f1"
+    ),
+    "crates/revops/tests/liquidity_authority_decommission.rs::"
+    "manifest_has_no_retired_rpc_or_option_aliases_and_keeps_the_core": (
+        "6703944f030bc4728f362d1abfa574c657f40ee02204752ad2587f0bc332bf81"
+    ),
+    "crates/revops/tests/action_surface.rs::fundchannel_call_literal_is_absent": (
+        "0f8f1da67a38cf2b4695c506a234139f8dd453326d41804eb00c6bd1838f4786"
+    ),
+    "crates/revops/tests/action_surface.rs::"
+    "production_composition_spawns_only_retained_observer_passes": (
+        "387519e807f28762d2b9355a2758137a81997425013d264eb725d6e7916ba44b"
+    ),
 }
 
 
@@ -604,6 +673,178 @@ def test_retired_authority_rejects_injected_channel_lifecycle_action(tmp_path):
     channel_lifecycle = next(row for row in rows if row["id"] == "channel_lifecycle")
     assert channel_lifecycle["proof_status"] == "failed"
     assert "production_action_literals_absent" in channel_lifecycle["failures"]
+
+
+def test_retired_authority_receipts_bind_semantic_anchor_fingerprints(tmp_path):
+    inventory = generated_from_committed_scope(tmp_path)["fixtures/port/plugin_inventory.json"]
+    expected = [
+        {"anchor": anchor, "semantic_body_sha256": fingerprint}
+        for anchor, fingerprint in EVIDENCE_ANCHOR_FINGERPRINTS.items()
+    ]
+    assert all(row["evidence_anchors"] == expected for row in inventory["retired_authorities"])
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    ["comment_only", "cfg_disabled", "empty", "nonasserting", "semantic_mutation"],
+)
+def test_retired_authority_rejects_vacuous_or_changed_evidence_anchor(tmp_path, mutation):
+    repo = committed_rust_scope(tmp_path)
+    if mutation in {"comment_only", "cfg_disabled"}:
+        relative = "crates/revops/tests/liquidity_authority_decommission.rs"
+        target = "retired_executor_sources_are_physically_absent"
+    else:
+        relative = "crates/revops/tests/action_surface.rs"
+        target = (
+            "fundchannel_call_literal_is_absent"
+            if mutation in {"empty", "nonasserting"}
+            else "production_composition_spawns_only_retained_observer_passes"
+        )
+    source = (repo / relative).read_text()
+    if mutation == "comment_only":
+        source = source.replace(f"fn {target}()", f"// fn {target}()", 1)
+    elif mutation == "cfg_disabled":
+        source = source.replace(f"fn {target}()", f"#[cfg(any())]\nfn {target}()", 1)
+    elif mutation in {"empty", "nonasserting"}:
+        start = source.index(f"fn {target}()")
+        next_test = source.index("\n#[test]", start + 1)
+        close = source.rfind("\n}", start, next_test) + 1
+        open_brace = source.index("{", start)
+        body = "\n" if mutation == "empty" else "\n    let _ = 1;\n"
+        source = source[: open_brace + 1] + body + source[close:]
+    else:
+        start = source.index(f"fn {target}()")
+        source = source[:start] + source[start:].replace(
+            "passes.with_fee(", "passes.with_fee_once(", 1
+        )
+    commit_scope_file(repo, relative, source, f"mutate {mutation} evidence anchor")
+
+    module = load_generator()
+    scope_digest = module.rust_source_identity(repo)["rust_release_scope_sha256"]
+    rows = module.retired_authorities(repo, scope_digest)
+    assert all(row["proof_status"] == "failed" for row in rows)
+    assert all("evidence_anchors_present" in row["failures"] for row in rows)
+
+
+def test_retired_literal_allowlist_matches_the_clean_pinned_scope():
+    module = load_generator()
+    assert not module._unexpected_retired_action_literals(
+        module.production_rust_sources(ROOT),
+        ("connect", "fundchannel", "close", "pay"),
+    )
+
+
+def test_retired_literal_allowlist_rejects_same_file_remove_and_add(tmp_path):
+    repo = committed_rust_scope(tmp_path)
+    relative = "crates/revops/src/main.rs"
+    source = (repo / relative).read_text()
+    assert source.count('"connect"') == 2
+    source = source.replace('"connect"', '"disconnect"', 1)
+    source += '\nlet relocated_retired_literal = "connect";\n'
+    commit_scope_file(repo, relative, source, "relocate connect literal")
+
+    inventory = load_generator().generate(PYTHON_REPO, PYTHON_COMMIT, repo)[
+        "fixtures/port/plugin_inventory.json"
+    ]
+    channel_lifecycle = next(
+        row for row in inventory["retired_authorities"] if row["id"] == "channel_lifecycle"
+    )
+    assert channel_lifecycle["proof_status"] == "failed"
+    blockers = {(row["kind"], row["id"]) for row in inventory["readiness"]["blockers"]}
+    assert ("retired_authority_proof", "channel_lifecycle") in blockers
+
+
+def retired_authority(inventory: dict[str, Any], authority_id: str) -> dict[str, Any]:
+    return next(row for row in inventory["retired_authorities"] if row["id"] == authority_id)
+
+
+def retired_boundary(inventory: dict[str, Any], boundary_id: str) -> dict[str, Any]:
+    return next(row for row in inventory["external_boundaries"] if row["id"] == boundary_id)
+
+
+def remove_authority(inventory: dict[str, Any]) -> None:
+    inventory["retired_authorities"].remove(retired_authority(inventory, "lnplus_swaps"))
+
+
+def duplicate_authority(inventory: dict[str, Any]) -> None:
+    inventory["retired_authorities"].append(
+        dict(retired_authority(inventory, "lnplus_swaps"))
+    )
+
+
+def remove_retired_boundary(inventory: dict[str, Any]) -> None:
+    inventory["external_boundaries"].remove(retired_boundary(inventory, "fundchannel"))
+
+
+def duplicate_retired_boundary(inventory: dict[str, Any]) -> None:
+    inventory["external_boundaries"].append(
+        dict(retired_boundary(inventory, "fundchannel"))
+    )
+
+
+def fail_retired_boundary(inventory: dict[str, Any]) -> None:
+    retired_boundary(inventory, "fundchannel")["negative_reachability"]["status"] = "failed"
+
+
+def relink_retired_boundary(inventory: dict[str, Any]) -> None:
+    retired_boundary(inventory, "fundchannel")["negative_reachability"][
+        "retired_authority_id"
+    ] = "boltz_swaps"
+
+
+def mismatch_retired_boundary_scope(inventory: dict[str, Any]) -> None:
+    retired_boundary(inventory, "fundchannel")["negative_reachability"]["scope_sha256"] = "0" * 64
+
+
+def mismatch_retired_authority_scope(inventory: dict[str, Any]) -> None:
+    retired_authority(inventory, "channel_lifecycle")["scope_sha256"] = "0" * 64
+
+
+def mismatch_linked_row_status(inventory: dict[str, Any]) -> None:
+    retired_authority(inventory, "channel_lifecycle")["proof_status"] = "failed"
+
+
+def malformed_retired_authority(inventory: dict[str, Any]) -> None:
+    inventory["retired_authorities"].append({})
+
+
+def malformed_retired_boundary(inventory: dict[str, Any]) -> None:
+    inventory["external_boundaries"].append({"requirement": "retired_or_replaced"})
+
+
+def forge_retired_authority_digest(inventory: dict[str, Any]) -> None:
+    inventory["retired_authority_sha256"] = "0" * 64
+
+
+@pytest.mark.parametrize(
+    ("mutator", "expected_blocker"),
+    [
+        (remove_authority, ("retired_authority_inventory", "lnplus_swaps")),
+        (duplicate_authority, ("retired_authority_inventory", "lnplus_swaps")),
+        (remove_retired_boundary, ("retired_boundary_inventory", "fundchannel")),
+        (duplicate_retired_boundary, ("retired_boundary_inventory", "fundchannel")),
+        (fail_retired_boundary, ("retired_boundary_status", "fundchannel")),
+        (relink_retired_boundary, ("retired_boundary_authority", "fundchannel")),
+        (mismatch_retired_boundary_scope, ("retired_boundary_scope", "fundchannel")),
+        (mismatch_retired_authority_scope, ("retired_authority_scope", "channel_lifecycle")),
+        (mismatch_linked_row_status, ("retired_boundary_status", "fundchannel")),
+        (malformed_retired_authority, ("retired_authority_inventory", "<malformed>")),
+        (malformed_retired_boundary, ("retired_boundary_inventory", "<malformed>")),
+        (forge_retired_authority_digest, ("retired_authority_digest", "retired_authorities")),
+    ],
+)
+def test_readiness_rejects_forged_retired_receipt_relationships(
+    tmp_path, mutator, expected_blocker
+):
+    module = load_generator()
+    inventory = generated_from_committed_scope(tmp_path)["fixtures/port/plugin_inventory.json"]
+    mutator(inventory)
+    readiness = module.readiness_summary(inventory)
+    blockers = {(row["kind"], row["id"]) for row in readiness["blockers"]}
+    assert expected_blocker in blockers
+    assert readiness["blockers"] == sorted(
+        readiness["blockers"], key=lambda row: (row["kind"], row["id"])
+    )
 
 
 def test_readiness_blockers_name_real_missing_evidence():

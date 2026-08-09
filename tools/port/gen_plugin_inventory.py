@@ -62,14 +62,39 @@ class RetiredExternalBoundaryContract(NamedTuple):
     explanation: str
 
 
-RETIRED_EVIDENCE_ANCHORS = (
-    "crates/revops/tests/liquidity_authority_decommission.rs::"
-    "retired_executor_sources_are_physically_absent",
-    "crates/revops/tests/liquidity_authority_decommission.rs::"
-    "manifest_has_no_retired_rpc_or_option_aliases_and_keeps_the_core",
-    "crates/revops/tests/action_surface.rs::fundchannel_call_literal_is_absent",
-    "crates/revops/tests/action_surface.rs::"
-    "production_composition_spawns_only_retained_observer_passes",
+class ApprovedRetiredLiteralOccurrence(NamedTuple):
+    """One existing non-action quoted literal, pinned by exact semantic context."""
+
+    source_file: str
+    literal: str
+    enclosing_item: str
+    context_sha256: str
+
+
+RETIRED_EVIDENCE_ANCHOR_FINGERPRINTS = (
+    (
+        "crates/revops/tests/liquidity_authority_decommission.rs::"
+        "retired_executor_sources_are_physically_absent",
+        "4c526515c833f405ebee68ed506d8e55f3c9d73570469ef7b29c93c13cadd8f1",
+    ),
+    (
+        "crates/revops/tests/liquidity_authority_decommission.rs::"
+        "manifest_has_no_retired_rpc_or_option_aliases_and_keeps_the_core",
+        "6703944f030bc4728f362d1abfa574c657f40ee02204752ad2587f0bc332bf81",
+    ),
+    (
+        "crates/revops/tests/action_surface.rs::fundchannel_call_literal_is_absent",
+        "0f8f1da67a38cf2b4695c506a234139f8dd453326d41804eb00c6bd1838f4786",
+    ),
+    (
+        "crates/revops/tests/action_surface.rs::"
+        "production_composition_spawns_only_retained_observer_passes",
+        "387519e807f28762d2b9355a2758137a81997425013d264eb725d6e7916ba44b",
+    ),
+)
+
+RETIRED_EVIDENCE_ANCHORS = tuple(
+    anchor for anchor, _ in RETIRED_EVIDENCE_ANCHOR_FINGERPRINTS
 )
 
 RETIRED_AUTHORITY_CONTRACTS = (
@@ -175,16 +200,83 @@ RETIRED_EXTERNAL_BOUNDARY_CONTRACTS = (
     ),
 )
 
-# These exact strings already occur as retained observer or analytics data, not
-# action authority. Pin their source-local counts: any added occurrence fails
-# closed while the existing non-action vocabulary remains representable.
-NON_ACTION_RETIRED_LITERAL_COUNTS = {
-    ("crates/revops-analytics/src/demand_flow.rs", "pay"): 1,
-    ("crates/revops/src/lifecycle.rs", "connect"): 1,
-    ("crates/revops/src/main.rs", "connect"): 2,
-    ("crates/revops/src/notify.rs", "connect"): 7,
-    ("crates/revops/src/rpc_total_cost_budget.rs", "close"): 1,
-}
+# Existing observer and analytics literals are not action authority. Each
+# exception is pinned to its path, enclosing item, and normalized source line,
+# so removals, relocations, mutation, and additions all invalidate the receipt.
+APPROVED_RETIRED_LITERAL_OCCURRENCES = (
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops-analytics/src/demand_flow.rs",
+        "pay",
+        "<module>",
+        "b1963414a97f9d604bf0ed1ca32d1e9a7804527f14a4d5503bf9f0ede65805e8",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/lifecycle.rs",
+        "connect",
+        "as_str",
+        "b176694b8489fd00812f4d10d6385077c3a3451dcbabc9f8254f72164cd0c7d0",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/main.rs",
+        "connect",
+        "main",
+        "f437315927fbf2d406df91a9f07b0508ba8010ae24b4303f3b1a4a10408f3419",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/main.rs",
+        "connect",
+        "main",
+        "32ac127b204b316e58ddef2920b5ff2fd0508abc1eaf73e5bba17857e03966c0",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/notify.rs",
+        "connect",
+        "on_connect",
+        "2d14d323334de0d2a7efb7f4f8cd096177177948153b56145aeec3f4081212e5",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/notify.rs",
+        "connect",
+        "extract_peer_id_method_1_nested_under_topic",
+        "cef4dfbc1b7e2a1dc35c749849bcbc88c4e173d243de66784871aa8435f09531",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/notify.rs",
+        "connect",
+        "extract_peer_id_method_1_nested_under_topic",
+        "65248f77829ba0f49c35968651fc0124ba317f6f68236455005a67b711e828cb",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/notify.rs",
+        "connect",
+        "extract_peer_id_method_2_direct_id",
+        "98edc36da5974c0657e9b7ba1535834ab92cfcc2b9956ffc55b51a9f98b2ece3",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/notify.rs",
+        "connect",
+        "extract_peer_id_method_3_nested_peer_id",
+        "b4c881243a1aca48a7b9bffa51079e46a18ce1ece1e2385cbd5e8a4ad1870752",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/notify.rs",
+        "connect",
+        "extract_peer_id_method_3_nested_peer_id",
+        "d6171ccdc89bba9a6b618fccc25c7dfcae780a360ff7bf53f7128d25c5e1e5a1",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/notify.rs",
+        "connect",
+        "extract_peer_id_none_when_absent",
+        "48fbd778a6de4f95b49471915dff4b54d7173a164e43349a94a01421192cd4c5",
+    ),
+    ApprovedRetiredLiteralOccurrence(
+        "crates/revops/src/rpc_total_cost_budget.rs",
+        "close",
+        "build_total_cost_budget",
+        "063a67cb4a61b4e65fa00a1d6d2f6f60f6f560574b3cee5c2324cc6280085a6c",
+    ),
+)
 
 RUST_ONLY_METHOD_CONTRACTS = (
     (
@@ -1020,33 +1112,262 @@ def _tracked_text_or_empty(repo_root: Path, relative: str) -> str:
     return result.stdout.decode("utf-8") if result.returncode == 0 else ""
 
 
-def _source_without_line_comments(source: str) -> str:
-    return "\n".join(
-        line for line in source.splitlines() if not line.lstrip().startswith("//")
+class RustFunctionItem(NamedTuple):
+    name: str
+    attributes: tuple[str, ...]
+    body: str
+    body_start: int
+    body_end: int
+
+
+def _is_rust_character_literal_start(source: str, index: int) -> bool:
+    """Return whether one apostrophe begins a Rust character literal."""
+    if source[index] != "'" or index + 2 >= len(source):
+        return False
+    if source[index + 1] != "\\":
+        close = index + 2
+    elif source.startswith("\\u{", index + 1):
+        close_brace = source.find("}", index + 4)
+        close = close_brace + 1
+    elif source.startswith("\\x", index + 1):
+        close = index + 5
+    else:
+        close = index + 3
+    return close < len(source) and source[close] == "'"
+
+
+def _skip_rust_raw_string(source: str, index: int) -> int | None:
+    """Return the index after a raw string when one starts at index."""
+    if source[index] != "r":
+        return None
+    cursor = index + 1
+    while cursor < len(source) and source[cursor] == "#":
+        cursor += 1
+    if cursor >= len(source) or source[cursor] != '"':
+        return None
+    delimiter = '"' + source[index + 1 : cursor]
+    end = source.find(delimiter, cursor + 1)
+    return len(source) if end < 0 else end + len(delimiter)
+
+
+def _strip_rust_comments(source: str) -> str:
+    """Remove Rust line/block comments while preserving strings and newlines."""
+    out: list[str] = []
+    index = 0
+    while index < len(source):
+        raw_end = _skip_rust_raw_string(source, index) if source[index] == "r" else None
+        if raw_end is not None:
+            out.append(source[index:raw_end])
+            index = raw_end
+            continue
+        if source[index] == "\"" or _is_rust_character_literal_start(source, index):
+            quote = source[index]
+            out.append(quote)
+            index += 1
+            while index < len(source):
+                char = source[index]
+                out.append(char)
+                index += 1
+                if char == "\\" and index < len(source):
+                    out.append(source[index])
+                    index += 1
+                elif char == quote:
+                    break
+            continue
+        if source.startswith("//", index):
+            end = source.find("\n", index)
+            if end < 0:
+                break
+            out.append("\n")
+            index = end + 1
+            continue
+        if source.startswith("/*", index):
+            depth = 1
+            index += 2
+            while index < len(source) and depth:
+                if source.startswith("/*", index):
+                    depth += 1
+                    index += 2
+                elif source.startswith("*/", index):
+                    depth -= 1
+                    index += 2
+                else:
+                    if source[index] == "\n":
+                        out.append("\n")
+                    index += 1
+            continue
+        out.append(source[index])
+        index += 1
+    return "".join(out)
+
+
+def _skip_rust_quoted(source: str, index: int) -> int:
+    quote = source[index]
+    index += 1
+    while index < len(source):
+        if source[index] == "\\":
+            index += 2
+        elif source[index] == quote:
+            return index + 1
+        else:
+            index += 1
+    return index
+
+
+def _matching_rust_brace(source: str, start: int) -> int:
+    depth = 0
+    index = start
+    while index < len(source):
+        char = source[index]
+        raw_end = _skip_rust_raw_string(source, index) if char == "r" else None
+        if raw_end is not None:
+            index = raw_end
+            continue
+        if char == "\"" or _is_rust_character_literal_start(source, index):
+            index = _skip_rust_quoted(source, index)
+            continue
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return index + 1
+        index += 1
+    raise ValueError("unbalanced Rust function body")
+
+
+def _preceding_rust_attributes(source: str, function_start: int) -> tuple[str, ...]:
+    prefix = source[:function_start].rstrip()
+    attributes: list[str] = []
+    while prefix.endswith("]"):
+        start = prefix.rfind("#[")
+        if start < 0:
+            break
+        attributes.append(prefix[start + 2 : -1].strip())
+        prefix = prefix[:start].rstrip()
+    return tuple(reversed(attributes))
+
+
+def _rust_function_items(source: str) -> list[RustFunctionItem]:
+    clean = _strip_rust_comments(source)
+    items = []
+    pattern = re.compile(
+        r"\b(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+"
+        r"([A-Za-z_][A-Za-z0-9_]*)\s*\("
     )
+    for match in pattern.finditer(clean):
+        body_start = clean.find("{", match.end())
+        if body_start < 0:
+            continue
+        body_end = _matching_rust_brace(clean, body_start)
+        items.append(
+            RustFunctionItem(
+                match.group(1),
+                _preceding_rust_attributes(clean, match.start()),
+                clean[body_start:body_end],
+                body_start,
+                body_end,
+            )
+        )
+    return items
+
+
+def _semantic_body_sha256(body: str) -> str:
+    return sha256(" ".join(body.split()).encode("utf-8"))
+
+
+def _has_real_rust_assertion(body: str) -> bool:
+    return bool(re.search(r"\bassert(?:_eq|_ne|_matches)?!\s*\(", body))
+
+
+def evidence_anchor_receipts() -> list[dict[str, str]]:
+    return [
+        {"anchor": anchor, "semantic_body_sha256": fingerprint}
+        for anchor, fingerprint in RETIRED_EVIDENCE_ANCHOR_FINGERPRINTS
+    ]
+
+
+def _missing_evidence_anchors(repo_root: Path) -> list[str]:
+    sources: dict[str, str] = {}
+    missing = []
+    for anchor, expected_fingerprint in RETIRED_EVIDENCE_ANCHOR_FINGERPRINTS:
+        relative, function_name = anchor.split("::", maxsplit=1)
+        source = sources.setdefault(relative, _tracked_text_or_empty(repo_root, relative))
+        items = [item for item in _rust_function_items(source) if item.name == function_name]
+        if len(items) != 1:
+            missing.append(anchor)
+            continue
+        item = items[0]
+        enabled_test = "test" in item.attributes
+        disabled = any(
+            attribute.startswith("cfg") or attribute.startswith("ignore")
+            for attribute in item.attributes
+        )
+        if (
+            not enabled_test
+            or disabled
+            or not _has_real_rust_assertion(item.body)
+            or _semantic_body_sha256(item.body) != expected_fingerprint
+        ):
+            missing.append(anchor)
+    return missing
+
+
+def _enclosing_rust_item(items: list[RustFunctionItem], position: int) -> str:
+    matches = [
+        item
+        for item in items
+        if item.body_start <= position < item.body_end
+    ]
+    if not matches:
+        return "<module>"
+    return min(matches, key=lambda item: item.body_end - item.body_start).name
+
+
+def _literal_occurrences(
+    sources: dict[str, str], literals: tuple[str, ...]
+) -> tuple[ApprovedRetiredLiteralOccurrence, ...]:
+    occurrences = []
+    for relative in sorted(sources):
+        clean = _strip_rust_comments(sources[relative])
+        items = _rust_function_items(clean)
+        for literal in literals:
+            for match in re.finditer(re.escape(f'"{literal}"'), clean):
+                line_start = clean.rfind("\n", 0, match.start()) + 1
+                line_end = clean.find("\n", match.end())
+                if line_end < 0:
+                    line_end = len(clean)
+                context = " ".join(clean[line_start:line_end].strip().split())
+                occurrences.append(
+                    ApprovedRetiredLiteralOccurrence(
+                        relative,
+                        literal,
+                        _enclosing_rust_item(items, match.start()),
+                        sha256(context.encode("utf-8")),
+                    )
+                )
+    return tuple(sorted(occurrences))
 
 
 def _unexpected_retired_action_literals(
     sources: dict[str, str], action_literals: tuple[str, ...]
 ) -> set[str]:
-    unexpected: set[str] = set()
+    unexpected = set()
     for literal in action_literals:
-        quoted = f'"{literal}"'
-        for relative, source in sources.items():
-            actual = source.count(quoted)
-            allowed = NON_ACTION_RETIRED_LITERAL_COUNTS.get((relative, literal), 0)
-            if actual > allowed:
-                unexpected.add(literal)
+        expected = tuple(
+            sorted(
+                occurrence
+                for occurrence in APPROVED_RETIRED_LITERAL_OCCURRENCES
+                if occurrence.literal == literal
+            )
+        )
+        actual = tuple(
+            occurrence
+            for occurrence in _literal_occurrences(sources, (literal,))
+        )
+        if actual != expected:
+            unexpected.add(literal)
     return unexpected
-
-
-def _missing_evidence_anchors(repo_root: Path) -> list[str]:
-    missing = []
-    for anchor in RETIRED_EVIDENCE_ANCHORS:
-        relative, function_name = anchor.split("::", maxsplit=1)
-        if f"fn {function_name}" not in _tracked_text_or_empty(repo_root, relative):
-            missing.append(anchor)
-    return missing
 
 
 def retired_authorities(repo_root: Path, scope_digest: str) -> list[dict[str, Any]]:
@@ -1055,7 +1376,7 @@ def retired_authorities(repo_root: Path, scope_digest: str) -> list[dict[str, An
     cargo_manifest = git_show(repo_root, "HEAD", "Cargo.toml").decode("utf-8")
     sources = production_rust_sources(repo_root)
     coordinator_source = "\n".join(
-        _source_without_line_comments(source) for source in sources.values()
+        _strip_rust_comments(source) for source in sources.values()
     )
     missing_anchors = _missing_evidence_anchors(repo_root)
     rows = []
@@ -1085,7 +1406,7 @@ def retired_authorities(repo_root: Path, scope_digest: str) -> list[dict[str, An
                 "id": contract.id,
                 "explanation": contract.explanation,
                 "proof_kinds": list(contract.proof_kinds),
-                "evidence_anchors": list(RETIRED_EVIDENCE_ANCHORS),
+                "evidence_anchors": evidence_anchor_receipts(),
                 "scope_sha256": scope_digest,
                 "proof_status": "failed" if failures else "passed",
                 "failures": failures,
@@ -1147,15 +1468,47 @@ def _blocker(kind: str, item_id: str, actual: str, required: str) -> dict[str, s
     return {"kind": kind, "id": item_id, "actual": actual, "required": required}
 
 
+def _receipt_rows_by_id(
+    rows: list[dict[str, Any]],
+    expected_ids: set[str],
+    blocker_kind: str,
+    blockers: list[dict[str, str]],
+) -> dict[str, dict[str, Any]]:
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for row in rows:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            blockers.append(
+                _blocker(blocker_kind, "<malformed>", "missing_id", "string")
+            )
+            continue
+        grouped.setdefault(row["id"], []).append(row)
+    for row_id in sorted(expected_ids):
+        count = len(grouped.get(row_id, []))
+        if count == 0:
+            blockers.append(_blocker(blocker_kind, row_id, "missing", "one"))
+        elif count != 1:
+            blockers.append(_blocker(blocker_kind, row_id, "duplicate", "one"))
+    for row_id in sorted(set(grouped) - expected_ids):
+        blockers.append(_blocker(blocker_kind, row_id, "unexpected", "absent"))
+    return {
+        row_id: entries[0]
+        for row_id, entries in grouped.items()
+        if row_id in expected_ids and len(entries) == 1
+    }
+
+
 def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
     rpcs = inventory["python_rpcs"]
     loops = inventory["loops"]
     all_boundaries = inventory["external_boundaries"]
+    valid_boundaries = [row for row in all_boundaries if isinstance(row, dict)]
     boundaries = [
-        row for row in all_boundaries if row["requirement"] == "retained_required"
+        row for row in valid_boundaries if row.get("requirement") == "retained_required"
     ]
     retired_boundaries = [
-        row for row in all_boundaries if row["requirement"] == "retired_or_replaced"
+        row
+        for row in valid_boundaries
+        if row.get("requirement") == "retired_or_replaced"
     ]
     retired_rows = inventory["retired_authorities"]
     expected_requirements = {
@@ -1168,6 +1521,11 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
             for contract in RETIRED_EXTERNAL_BOUNDARY_CONTRACTS
         }
     )
+    expected_authority_ids = {contract.id for contract in RETIRED_AUTHORITY_CONTRACTS}
+    expected_retired_links = {
+        contract.id: contract.authority_id
+        for contract in RETIRED_EXTERNAL_BOUNDARY_CONTRACTS
+    }
     blockers: list[dict[str, str]] = []
     for rpc in rpcs:
         state = rpc["state"]
@@ -1194,17 +1552,20 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
                 _blocker("loop_soak", loop["name"], state["soak"], "passed")
             )
     for row in boundaries:
-        if row["rust_transport"] != "local_fake_proven":
+        transport = row.get("rust_transport")
+        if transport != "local_fake_proven":
             blockers.append(
                 _blocker(
                     "boundary_transport",
-                    row["id"],
-                    row["rust_transport"],
+                    str(row.get("id")),
+                    str(transport),
                     "local_fake_proven",
                 )
             )
     for boundary_id, requirement in sorted(expected_requirements.items()):
-        matches = [row for row in all_boundaries if row["id"] == boundary_id]
+        matches = [
+            row for row in valid_boundaries if row.get("id") == boundary_id
+        ]
         if not matches:
             blockers.append(
                 _blocker("boundary_classification", boundary_id, "missing", requirement)
@@ -1215,36 +1576,126 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
                     "boundary_classification", boundary_id, "duplicate", requirement
                 )
             )
-        elif matches[0]["requirement"] != requirement:
+        elif matches[0].get("requirement") != requirement:
             blockers.append(
                 _blocker(
                     "boundary_classification",
                     boundary_id,
-                    matches[0]["requirement"],
+                    str(matches[0].get("requirement")),
                     requirement,
                 )
             )
     for row in all_boundaries:
-        if row["id"] not in expected_requirements:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+            blockers.append(
+                _blocker("boundary_classification", "<malformed>", "missing_id", "string")
+            )
+        elif row["id"] not in expected_requirements:
             blockers.append(
                 _blocker(
                     "boundary_classification", row["id"], "unexpected", "absent"
                 )
             )
-    for row in retired_rows:
-        if row["proof_status"] != "passed":
+
+    authority_rows = _receipt_rows_by_id(
+        retired_rows,
+        expected_authority_ids,
+        "retired_authority_inventory",
+        blockers,
+    )
+    retired_boundary_candidates = [
+        row
+        for row in all_boundaries
+        if not isinstance(row, dict)
+        or row.get("requirement") == "retired_or_replaced"
+        or row.get("id") in expected_retired_links
+    ]
+    retired_boundary_rows = _receipt_rows_by_id(
+        retired_boundary_candidates,
+        set(expected_retired_links),
+        "retired_boundary_inventory",
+        blockers,
+    )
+    provenance_scope = inventory["provenance"].get("rust_release_scope_sha256")
+    for authority_id, row in authority_rows.items():
+        if row.get("scope_sha256") != provenance_scope:
+            blockers.append(
+                _blocker(
+                    "retired_authority_scope",
+                    authority_id,
+                    str(row.get("scope_sha256")),
+                    str(provenance_scope),
+                )
+            )
+        if row.get("proof_status") != "passed":
             blockers.append(
                 _blocker(
                     "retired_authority_proof",
-                    row["id"],
-                    row["proof_status"],
+                    authority_id,
+                    str(row.get("proof_status")),
                     "passed",
                 )
             )
+    expected_digest = retired_authority_digest(retired_rows)
+    if inventory.get("retired_authority_sha256") != expected_digest:
+        blockers.append(
+            _blocker(
+                "retired_authority_digest",
+                "retired_authorities",
+                str(inventory.get("retired_authority_sha256")),
+                expected_digest,
+            )
+        )
+    for boundary_id, row in retired_boundary_rows.items():
+        negative = row.get("negative_reachability")
+        if not isinstance(negative, dict):
+            negative = {}
+        expected_authority = expected_retired_links[boundary_id]
+        actual_authority = negative.get("retired_authority_id")
+        if actual_authority != expected_authority:
+            blockers.append(
+                _blocker(
+                    "retired_boundary_authority",
+                    boundary_id,
+                    str(actual_authority),
+                    expected_authority,
+                )
+            )
+        if negative.get("scope_sha256") != provenance_scope:
+            blockers.append(
+                _blocker(
+                    "retired_boundary_scope",
+                    boundary_id,
+                    str(negative.get("scope_sha256")),
+                    str(provenance_scope),
+                )
+            )
+        linked_row = authority_rows.get(expected_authority)
+        if linked_row is not None:
+            expected_status = linked_row.get("proof_status")
+            actual_status = negative.get("status")
+            if actual_status != expected_status:
+                blockers.append(
+                    _blocker(
+                        "retired_boundary_status",
+                        boundary_id,
+                        str(actual_status),
+                        str(expected_status),
+                    )
+                )
+            elif actual_status != "passed":
+                blockers.append(
+                    _blocker(
+                        "retired_boundary_status",
+                        boundary_id,
+                        str(actual_status),
+                        "passed",
+                    )
+                )
     blockers.append(
         _blocker("release_evidence", "exact_binary_72h", "missing", "passed")
     )
-    blockers.sort(key=lambda row: (row["kind"], row["id"]))
+    blockers.sort(key=lambda row: (row["kind"], row["id"], row["actual"], row["required"]))
     full = sum(row["state"]["effective"] == "full" for row in rpcs)
     reviewed_full = sum(
         row["state"]["effective"] == "full"
@@ -1281,13 +1732,17 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
         "retired_external_boundaries": {
             "total": len(retired_boundaries),
             "proven": sum(
-                row["negative_reachability"]["status"] == "passed"
+                isinstance(row.get("negative_reachability"), dict)
+                and row["negative_reachability"].get("status") == "passed"
                 for row in retired_boundaries
             ),
         },
         "retired_authorities": {
             "total": len(retired_rows),
-            "proven": sum(row["proof_status"] == "passed" for row in retired_rows),
+            "proven": sum(
+                isinstance(row, dict) and row.get("proof_status") == "passed"
+                for row in retired_rows
+            ),
             "sha256": inventory["retired_authority_sha256"],
         },
         "promotion_ready": not blockers,
