@@ -572,7 +572,7 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 12
+    assert inventory["provenance"]["generator_version"] == 13
     identity = load_generator().rust_source_identity(ROOT)
     for key in (
         "rust_source_commit",
