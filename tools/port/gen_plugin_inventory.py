@@ -24,7 +24,7 @@ from typing import Any, NamedTuple
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 10
+GENERATOR_VERSION = 11
 INVENTORY_SCHEMA_VERSION = 3
 READINESS_SCHEMA_VERSION = 2
 
@@ -1371,6 +1371,8 @@ def _compile_input_literal(
 def compile_input_targets_in_source(relative: str, source: str) -> set[str]:
     """Parse all production include macros, rejecting forms outside the audit grammar."""
     clean = _strip_rust_comments(source)
+    if re.search(r"\buse\s+[^;]*\*\s*;", clean):
+        raise ValueError(f"untrusted production include namespace in {relative}")
     targets = set()
     index = 0
     while index < len(clean):
@@ -1388,6 +1390,9 @@ def compile_input_targets_in_source(relative: str, source: str) -> set[str]:
         index = match.end()
         if match.group() not in {"include_str", "include_bytes"}:
             continue
+        namespace = clean[:match.start()].rstrip()
+        if re.search(r"[A-Za-z_][A-Za-z0-9_]*::$", namespace):
+            raise ValueError(f"untrusted production include namespace in {relative}")
         index = _skip_compile_input_whitespace(clean, index)
         if index >= len(clean) or clean[index] != "!":
             raise ValueError(f"unsupported production include identifier in {relative}")

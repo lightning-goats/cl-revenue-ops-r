@@ -557,7 +557,7 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 10
+    assert inventory["provenance"]["generator_version"] == 11
     identity = load_generator().rust_source_identity(ROOT)
     for key in (
         "rust_source_commit",
@@ -759,6 +759,29 @@ def test_compile_input_discovery_rejects_identifier_alias_import_or_shadowing(so
     module = load_generator()
     with pytest.raises(ValueError, match="unsupported production include identifier"):
         module.compile_input_targets_in_source("crates/revops/src/bad.rs", source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        'const A: &str = include_str!("../../../fixtures/options.json");\n',
+        'const A: &str = ::include_str!("../../../fixtures/options.json");\n',
+    ),
+)
+def test_compile_input_discovery_accepts_only_builtin_namespaces(source):
+    assert load_generator().compile_input_targets_in_source("crates/revops/src/form.rs", source) == {"fixtures/options.json"}
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        'custom::include_str!("../../../fixtures/options.json");\n',
+        'use dependency::*;\ninclude_str!("../../../fixtures/options.json");\n',
+    ),
+)
+def test_compile_input_discovery_rejects_nonbuiltin_namespace_or_glob_shadow(source):
+    with pytest.raises(ValueError, match="untrusted production include namespace"):
+        load_generator().compile_input_targets_in_source("crates/revops/src/bad.rs", source)
 
 
 def test_build_script_external_include_is_unclassified_and_fails_closed(tmp_path):
