@@ -272,6 +272,104 @@
       "requirement": "retained_required",
       "rust_adapter": "fee_execution::ClnFeeBroadcaster",
       "rust_transport": "local_fake_proven"
+    },
+    {
+      "explanation": "Boltz command transport was retired with its swap authority",
+      "id": "boltzcli",
+      "negative_reachability": {
+        "retired_authority_id": "boltz_swaps",
+        "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045",
+        "status": "passed"
+      },
+      "owner_task": "liquidity-authority-decommission",
+      "python_evidence": [],
+      "requirement": "retired_or_replaced",
+      "rust_adapter": null,
+      "rust_transport": "retired"
+    },
+    {
+      "explanation": "automatic channel close authority was removed",
+      "id": "close",
+      "negative_reachability": {
+        "retired_authority_id": "channel_lifecycle",
+        "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045",
+        "status": "passed"
+      },
+      "owner_task": "liquidity-authority-decommission",
+      "python_evidence": [],
+      "requirement": "retired_or_replaced",
+      "rust_adapter": null,
+      "rust_transport": "retired"
+    },
+    {
+      "explanation": "automatic peer connection authority was removed",
+      "id": "connect",
+      "negative_reachability": {
+        "retired_authority_id": "channel_lifecycle",
+        "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045",
+        "status": "passed"
+      },
+      "owner_task": "liquidity-authority-decommission",
+      "python_evidence": [],
+      "requirement": "retired_or_replaced",
+      "rust_adapter": null,
+      "rust_transport": "retired"
+    },
+    {
+      "explanation": "automatic channel open authority was removed",
+      "id": "fundchannel",
+      "negative_reachability": {
+        "retired_authority_id": "channel_lifecycle",
+        "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045",
+        "status": "passed"
+      },
+      "owner_task": "liquidity-authority-decommission",
+      "python_evidence": [],
+      "requirement": "retired_or_replaced",
+      "rust_adapter": null,
+      "rust_transport": "retired"
+    },
+    {
+      "explanation": "LN+ HTTPS transport was retired with its swap authority",
+      "id": "lnplus_https",
+      "negative_reachability": {
+        "retired_authority_id": "lnplus_swaps",
+        "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045",
+        "status": "passed"
+      },
+      "owner_task": "liquidity-authority-decommission",
+      "python_evidence": [],
+      "requirement": "retired_or_replaced",
+      "rust_adapter": null,
+      "rust_transport": "retired"
+    },
+    {
+      "explanation": "autonomous planner payment authority was removed",
+      "id": "pay",
+      "negative_reachability": {
+        "retired_authority_id": "autonomous_planner",
+        "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045",
+        "status": "passed"
+      },
+      "owner_task": "liquidity-authority-decommission",
+      "python_evidence": [],
+      "requirement": "retired_or_replaced",
+      "rust_adapter": null,
+      "rust_transport": "retired"
+    },
+    {
+      "explanation": "external coordinator signing authority was removed",
+      "id": "signmessage",
+      "negative_reachability": {
+        "retired_authority_id": "external_coordinator",
+        "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045",
+        "status": "passed"
+      },
+      "owner_task": "liquidity-authority-decommission",
+      "python_evidence": [],
+      "requirement": "retired_or_replaced",
+      "rust_adapter": null,
+      "rust_transport": "retired"
     }
   ],
   "loops": [
@@ -353,12 +451,14 @@
   ],
   "provenance": {
     "generator": "tools/port/gen_plugin_inventory.py",
-    "generator_version": 6,
+    "generator_version": 7,
     "python_source_commit": "a5c2e2f65019df5cefe4e1261b7de2823a03e448",
     "rust_main_blob_oid": "0eade0a1685d230ae3dc73934a34949e946d1e15",
     "rust_main_sha256": "915c492caec67f758db24844326357fdf41eace0e9626df4394e43dea5b3e424",
-    "rust_source_commit": "b9602be1fdb41c162a57a24689315ea9f63f4c7e",
-    "rust_source_tree": "b3b4a770a73cf63618e88ab1e0907eb9f18085a7",
+    "rust_release_file_count": 304,
+    "rust_release_scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045",
+    "rust_source_commit": "af7e9606e8b85701aa012a388b95adea539c7b4c",
+    "rust_source_tree": "da2c76d4e14f0bbf3be6b41fd5cc4b7d7008441e",
     "source_sha256": {
       "cl-revenue-ops.py": "bc6d572f6dbc4b4c0417f27bbb459e3dd6bd1e938086e194e98dba481cc33945",
       "modules/__init__.py": "5f3fa204525d338ff700bee110f1ced3c529878d24f9cb0ff65601c6fb793b3e",
@@ -2171,14 +2271,200 @@
       "soaked": 1,
       "total": 5
     },
-    "schema_version": 1
+    "retired_authorities": {
+      "proven": 5,
+      "sha256": "4a3a99d24900524afc323b9b15191400dfe84082a5129cc9af76c9af5590d297",
+      "total": 5
+    },
+    "retired_external_boundaries": {
+      "proven": 7,
+      "total": 7
+    },
+    "schema_version": 2
   },
-  "rust_only_methods": [
-    "revenue-ping",
-    "revenue-rebalance-plan",
-    "revops-fee-runway-status"
+  "retired_authorities": [
+    {
+      "evidence_anchors": [
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::retired_executor_sources_are_physically_absent",
+          "semantic_body_sha256": "4c526515c833f405ebee68ed506d8e55f3c9d73570469ef7b29c93c13cadd8f1"
+        },
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::manifest_has_no_retired_rpc_or_option_aliases_and_keeps_the_core",
+          "semantic_body_sha256": "6703944f030bc4728f362d1abfa574c657f40ee02204752ad2587f0bc332bf81"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::fundchannel_call_literal_is_absent",
+          "semantic_body_sha256": "0f8f1da67a38cf2b4695c506a234139f8dd453326d41804eb00c6bd1838f4786"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::production_composition_spawns_only_retained_observer_passes",
+          "semantic_body_sha256": "387519e807f28762d2b9355a2758137a81997425013d264eb725d6e7916ba44b"
+        }
+      ],
+      "explanation": "autonomous planner authority was removed",
+      "failures": [],
+      "id": "autonomous_planner",
+      "proof_kinds": [
+        "retired_paths_absent",
+        "manifest_aliases_absent",
+        "production_action_literals_absent",
+        "constructor_wiring_absent"
+      ],
+      "proof_status": "passed",
+      "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045"
+    },
+    {
+      "evidence_anchors": [
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::retired_executor_sources_are_physically_absent",
+          "semantic_body_sha256": "4c526515c833f405ebee68ed506d8e55f3c9d73570469ef7b29c93c13cadd8f1"
+        },
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::manifest_has_no_retired_rpc_or_option_aliases_and_keeps_the_core",
+          "semantic_body_sha256": "6703944f030bc4728f362d1abfa574c657f40ee02204752ad2587f0bc332bf81"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::fundchannel_call_literal_is_absent",
+          "semantic_body_sha256": "0f8f1da67a38cf2b4695c506a234139f8dd453326d41804eb00c6bd1838f4786"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::production_composition_spawns_only_retained_observer_passes",
+          "semantic_body_sha256": "387519e807f28762d2b9355a2758137a81997425013d264eb725d6e7916ba44b"
+        }
+      ],
+      "explanation": "Boltz swap authority was removed",
+      "failures": [],
+      "id": "boltz_swaps",
+      "proof_kinds": [
+        "retired_paths_absent",
+        "manifest_aliases_absent",
+        "production_action_literals_absent",
+        "constructor_wiring_absent"
+      ],
+      "proof_status": "passed",
+      "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045"
+    },
+    {
+      "evidence_anchors": [
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::retired_executor_sources_are_physically_absent",
+          "semantic_body_sha256": "4c526515c833f405ebee68ed506d8e55f3c9d73570469ef7b29c93c13cadd8f1"
+        },
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::manifest_has_no_retired_rpc_or_option_aliases_and_keeps_the_core",
+          "semantic_body_sha256": "6703944f030bc4728f362d1abfa574c657f40ee02204752ad2587f0bc332bf81"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::fundchannel_call_literal_is_absent",
+          "semantic_body_sha256": "0f8f1da67a38cf2b4695c506a234139f8dd453326d41804eb00c6bd1838f4786"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::production_composition_spawns_only_retained_observer_passes",
+          "semantic_body_sha256": "387519e807f28762d2b9355a2758137a81997425013d264eb725d6e7916ba44b"
+        }
+      ],
+      "explanation": "automatic channel open and close authority was removed",
+      "failures": [],
+      "id": "channel_lifecycle",
+      "proof_kinds": [
+        "retired_paths_absent",
+        "manifest_aliases_absent",
+        "production_action_literals_absent",
+        "constructor_wiring_absent"
+      ],
+      "proof_status": "passed",
+      "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045"
+    },
+    {
+      "evidence_anchors": [
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::retired_executor_sources_are_physically_absent",
+          "semantic_body_sha256": "4c526515c833f405ebee68ed506d8e55f3c9d73570469ef7b29c93c13cadd8f1"
+        },
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::manifest_has_no_retired_rpc_or_option_aliases_and_keeps_the_core",
+          "semantic_body_sha256": "6703944f030bc4728f362d1abfa574c657f40ee02204752ad2587f0bc332bf81"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::fundchannel_call_literal_is_absent",
+          "semantic_body_sha256": "0f8f1da67a38cf2b4695c506a234139f8dd453326d41804eb00c6bd1838f4786"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::production_composition_spawns_only_retained_observer_passes",
+          "semantic_body_sha256": "387519e807f28762d2b9355a2758137a81997425013d264eb725d6e7916ba44b"
+        }
+      ],
+      "explanation": "external coordinator authority was removed",
+      "failures": [],
+      "id": "external_coordinator",
+      "proof_kinds": [
+        "retired_paths_absent",
+        "manifest_aliases_absent",
+        "production_action_literals_absent",
+        "constructor_wiring_absent"
+      ],
+      "proof_status": "passed",
+      "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045"
+    },
+    {
+      "evidence_anchors": [
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::retired_executor_sources_are_physically_absent",
+          "semantic_body_sha256": "4c526515c833f405ebee68ed506d8e55f3c9d73570469ef7b29c93c13cadd8f1"
+        },
+        {
+          "anchor": "crates/revops/tests/liquidity_authority_decommission.rs::manifest_has_no_retired_rpc_or_option_aliases_and_keeps_the_core",
+          "semantic_body_sha256": "6703944f030bc4728f362d1abfa574c657f40ee02204752ad2587f0bc332bf81"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::fundchannel_call_literal_is_absent",
+          "semantic_body_sha256": "0f8f1da67a38cf2b4695c506a234139f8dd453326d41804eb00c6bd1838f4786"
+        },
+        {
+          "anchor": "crates/revops/tests/action_surface.rs::production_composition_spawns_only_retained_observer_passes",
+          "semantic_body_sha256": "387519e807f28762d2b9355a2758137a81997425013d264eb725d6e7916ba44b"
+        }
+      ],
+      "explanation": "LN+ swap authority was removed",
+      "failures": [],
+      "id": "lnplus_swaps",
+      "proof_kinds": [
+        "retired_paths_absent",
+        "manifest_aliases_absent",
+        "production_action_literals_absent",
+        "constructor_wiring_absent"
+      ],
+      "proof_status": "passed",
+      "scope_sha256": "d183c8497c4cf0f9d63e44527c56b7cb1faa2060dc68c3f6af5caec400988045"
+    }
   ],
-  "schema_version": 2,
+  "retired_authority_sha256": "4a3a99d24900524afc323b9b15191400dfe84082a5129cc9af76c9af5590d297",
+  "rust_only_methods": [
+    {
+      "modes": [
+        "autonomous_shadow",
+        "passive_observer"
+      ],
+      "name": "revenue-r-ping"
+    },
+    {
+      "modes": [
+        "autonomous_shadow",
+        "passive_observer"
+      ],
+      "name": "revenue-r-rebalance-plan"
+    },
+    {
+      "modes": [
+        "autonomous_shadow",
+        "canonical_inert_live",
+        "passive_observer"
+      ],
+      "name": "revops-fee-runway-status"
+    }
+  ],
+  "schema_version": 3,
   "shutdown": {
     "bounded": true,
     "join_timeout_seconds": 10.0,
