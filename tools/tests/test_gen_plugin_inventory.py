@@ -572,7 +572,7 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 14
+    assert inventory["provenance"]["generator_version"] == 15
     identity = load_generator().rust_source_identity(ROOT)
     for key in (
         "rust_source_commit",
@@ -1176,6 +1176,29 @@ def test_static_concat_outputs_ignores_non_macro_concat_paths():
     assert not module._static_concat_outputs(
         "crates/revops/src/main.rs", source
     )
+
+
+def test_static_concat_outputs_rejects_unsupported_nested_composition():
+    module = load_generator()
+    source = 'const VALUE: &str = concat!("fund", stringify!(channel));\n'
+
+    with pytest.raises(ValueError, match="unsupported production concat argument"):
+        module._static_concat_outputs("crates/revops/src/main.rs", source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        "const VALUE: &str = concat!;\n",
+        'const VALUE: &str = concat!("fund";\n',
+        'const VALUE: &str = concat!("fund" "channel");\n',
+    ),
+)
+def test_static_concat_outputs_rejects_incomplete_invocations(source):
+    module = load_generator()
+
+    with pytest.raises(ValueError, match="incomplete production concat invocation"):
+        module._static_concat_outputs("crates/revops/src/main.rs", source)
 
 
 @pytest.mark.parametrize(

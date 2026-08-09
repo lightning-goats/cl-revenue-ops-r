@@ -435,8 +435,10 @@ async fn the_financial_cadence_runs_at_five_minutes_then_daily_with_ten_percent_
 /// handshake, against a socket that is not answering RPCs yet.
 #[test]
 fn main_composes_all_three_analytics_passes_and_activates_them_after_start() {
-    let source =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs")).unwrap();
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main.rs"),
+    )
+    .unwrap();
 
     for construction in [
         "FlowAnalysisPass::live(",

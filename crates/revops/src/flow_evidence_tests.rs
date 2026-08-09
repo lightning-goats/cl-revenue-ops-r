@@ -280,8 +280,10 @@ fn a_served_row_reports_the_boot_that_produced_it() {
 /// replaced is gone.
 #[test]
 fn main_serves_analyze_from_current_boot_evidence() {
-    let source =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/main.rs")).unwrap();
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/main.rs"),
+    )
+    .unwrap();
 
     for call in [
         "flow_evidence::current_boot_flow_evidence(",
@@ -337,9 +339,10 @@ fn only_a_well_formed_scid_reaches_the_store() {
 /// by a row read fails here.
 #[test]
 fn the_producer_reads_the_store_exactly_once() {
-    let source =
-        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/src/flow_evidence.rs"))
-            .unwrap();
+    let source = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/flow_evidence.rs"),
+    )
+    .unwrap();
     let body = source
         .split_once("pub async fn current_boot_flow_evidence")
         .expect("the producer must exist")

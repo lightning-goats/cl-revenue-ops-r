@@ -24,7 +24,7 @@ from typing import Any, NamedTuple
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 14
+GENERATOR_VERSION = 15
 INVENTORY_SCHEMA_VERSION = 3
 READINESS_SCHEMA_VERSION = 2
 
@@ -1990,24 +1990,29 @@ def _static_concat_outputs(relative: str, source: str) -> set[str]:
             raise ValueError(f"untrusted production concat namespace in {relative}")
         cursor = _skip_compile_input_whitespace(clean, cursor + 1)
         if cursor >= len(clean) or clean[cursor] not in "([{":
-            continue
+            raise ValueError(f"incomplete production concat invocation in {relative}")
         closing = {"(": ")", "[": "]", "{": "}"}[clean[cursor]]
         cursor = _skip_compile_input_whitespace(clean, cursor + 1)
         parts = []
         while cursor < len(clean) and clean[cursor] != closing:
             try:
                 part, cursor = _compile_input_literal(relative, clean, cursor)
-            except ValueError:
-                break
+            except ValueError as exc:
+                raise ValueError(
+                    f"unsupported production concat argument in {relative}"
+                ) from exc
             parts.append(part)
             cursor = _skip_compile_input_whitespace(clean, cursor)
             if cursor < len(clean) and clean[cursor] == ",":
                 cursor = _skip_compile_input_whitespace(clean, cursor + 1)
             elif cursor >= len(clean) or clean[cursor] != closing:
-                break
-        if cursor < len(clean) and clean[cursor] == closing and parts:
-            outputs.add("".join(parts))
-            index = cursor + 1
+                raise ValueError(
+                    f"incomplete production concat invocation in {relative}"
+                )
+        if cursor >= len(clean):
+            raise ValueError(f"incomplete production concat invocation in {relative}")
+        outputs.add("".join(parts))
+        index = cursor + 1
     return outputs
 
 

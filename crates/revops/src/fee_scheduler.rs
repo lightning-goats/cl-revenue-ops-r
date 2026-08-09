@@ -362,7 +362,12 @@ pub async fn query_owner_bounded(
 pub fn source_commit() -> &'static str {
     match option_env!("REVOPS_SOURCE_COMMIT") {
         Some(commit) if !commit.is_empty() => commit,
-        _ => concat!("cargo:", env!("CARGO_PKG_VERSION")),
+        _ => {
+            static FALLBACK: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            FALLBACK
+                .get_or_init(|| format!("cargo:{}", env!("CARGO_PKG_VERSION")))
+                .as_str()
+        }
     }
 }
 
