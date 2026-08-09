@@ -557,7 +557,7 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 11
+    assert inventory["provenance"]["generator_version"] == 12
     identity = load_generator().rust_source_identity(ROOT)
     for key in (
         "rust_source_commit",
@@ -772,16 +772,86 @@ def test_compile_input_discovery_accepts_only_builtin_namespaces(source):
     assert load_generator().compile_input_targets_in_source("crates/revops/src/form.rs", source) == {"fixtures/options.json"}
 
 
+def test_compile_input_discovery_rejects_nonbuiltin_namespace_or_glob_shadow():
+    module = load_generator()
+    with pytest.raises(ValueError, match="untrusted production include namespace"):
+        module.compile_input_targets_in_source(
+            "crates/revops/src/bad.rs",
+            'custom::include_str!("../../../fixtures/options.json");\n',
+        )
+
+    sources = module.production_compile_input_sources(ROOT)
+    sources["crates/revops/src/bad.rs"] = (
+        'use dependency::*;\ninclude_str!("../../../fixtures/options.json");\n'
+    )
+    with pytest.raises(ValueError, match="untrusted production glob imports"):
+        module.require_audited_production_glob_imports(sources)
+
+
+def test_production_glob_inventory_ignores_comments_strings_and_plain_super_globs():
+    module = load_generator()
+    sources = module.production_compile_input_sources(ROOT)
+    sources["crates/revops/src/glob_trivia.rs"] = '''
+const NOTE: &str = "use dependency::*;";
+// use dependency::*;
+fn local_test_namespace() {
+    use super::*;
+}
+'''
+
+    module.require_audited_production_glob_imports(sources)
+
+
 @pytest.mark.parametrize(
     "source",
     (
-        'custom::include_str!("../../../fixtures/options.json");\n',
-        'use dependency::*;\ninclude_str!("../../../fixtures/options.json");\n',
+        'custom :: include_str!("../../../fixtures/options.json");\n',
+        'custom /* namespace trivia */ :: include_str!("../../../fixtures/options.json");\n',
+        'custom::nested::include_str!("../../../fixtures/options.json");\n',
     ),
 )
-def test_compile_input_discovery_rejects_nonbuiltin_namespace_or_glob_shadow(source):
+def test_compile_input_discovery_rejects_qualified_builtin_spelling_with_trivia(source):
     with pytest.raises(ValueError, match="untrusted production include namespace"):
-        load_generator().compile_input_targets_in_source("crates/revops/src/bad.rs", source)
+        load_generator().compile_input_targets_in_source(
+            "crates/revops/src/bad.rs", source
+        )
+
+
+def test_production_include_targets_reject_cross_file_glob_namespace_ambiguity(tmp_path):
+    module = load_generator()
+    repo = committed_rust_scope(tmp_path)
+    commit_scope_file(
+        repo,
+        "crates/revops/src/namespace_parent.rs",
+        "use dependency::*;\npub mod child;\n",
+        "add parent namespace",
+    )
+    (repo / "crates/revops/src/namespace_parent").mkdir()
+    commit_scope_file(
+        repo,
+        "crates/revops/src/namespace_parent/child.rs",
+        "use super::*;\n"
+        'const OPTIONS: &str = include_str!("../../../../fixtures/options.json");\n',
+        "add child include",
+    )
+
+    with pytest.raises(ValueError, match="untrusted production glob imports"):
+        module.production_include_targets(repo)
+
+
+def test_audited_production_glob_rejects_relocation_to_module_scope(tmp_path):
+    module = load_generator()
+    repo = committed_rust_scope(tmp_path)
+    relative = "crates/revops/src/rpc_capex_status.rs"
+    source = (repo / relative).read_text()
+    audited_statement = "    use revops_capital::capex::PriorityClass::*;\n"
+    assert source.count(audited_statement) == 1
+    relocated = source.replace(audited_statement, "")
+    relocated += "\nuse revops_capital::capex::PriorityClass::*;\n"
+    commit_scope_file(repo, relative, relocated, "relocate audited glob")
+
+    with pytest.raises(ValueError, match="untrusted production glob imports"):
+        module.production_include_targets(repo)
 
 
 def test_build_script_external_include_is_unclassified_and_fails_closed(tmp_path):

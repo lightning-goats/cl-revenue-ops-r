@@ -24,7 +24,7 @@ from typing import Any, NamedTuple
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 11
+GENERATOR_VERSION = 12
 INVENTORY_SCHEMA_VERSION = 3
 READINESS_SCHEMA_VERSION = 2
 
@@ -50,6 +50,15 @@ AUDITED_EXTERNAL_COMPILE_INPUTS = frozenset(
     }
 )
 RUST_INCLUDE_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+
+
+class RustToken(NamedTuple):
+    """One non-trivia, non-literal Rust token used by source-policy checks."""
+
+    value: str
+    start: int
+    end: int
+
 
 class RetiredAuthorityContract(NamedTuple):
     """Immutable proof requirements for one deliberately removed authority."""
@@ -89,6 +98,29 @@ class ApprovedRetiredLiteralOccurrence(NamedTuple):
     context_sha256: str
     enclosing_item_sha256: str
     item_literal_index: int
+
+
+class ProductionGlobOccurrence(NamedTuple):
+    """One non-super glob import bound to its source and enclosing Rust item."""
+
+    source_file: str
+    enclosing_item: str
+    statement_sha256: str
+    context_sha256: str
+
+
+AUDITED_PRODUCTION_GLOB_OCCURRENCES = (
+    ProductionGlobOccurrence(
+        source_file="crates/revops/src/rpc_capex_status.rs",
+        enclosing_item="build_capex_status",
+        statement_sha256=(
+            "a034080c3d65720a010fbc8c5cb0f4b1f5b78988febe85e2f60fc5acb1d2f682"
+        ),
+        context_sha256=(
+            "1681a28a528d3d778f197d0db6ea8ed9e3c6d8fef6203c36207276c75ef36190"
+        ),
+    ),
+)
 
 
 RETIRED_EVIDENCE_ANCHOR_FINGERPRINTS = (
@@ -1145,9 +1177,11 @@ def production_include_targets(
     repo_root: Path, files: tuple[str, ...] | None = None
 ) -> set[str]:
     """Return all literal compile-time include targets from production sources."""
+    sources = production_compile_input_sources(repo_root, files)
+    require_audited_production_glob_imports(sources)
     return {
         target
-        for relative, source in production_compile_input_sources(repo_root, files).items()
+        for relative, source in sources.items()
         for target in compile_input_targets_in_source(relative, source)
     }
 
@@ -1335,6 +1369,122 @@ def _strip_rust_comments(source: str) -> str:
     return "".join(out)
 
 
+RUST_MULTI_CHAR_TOKENS = (
+    "..=",
+    "::",
+    "=>",
+    "->",
+    "&&",
+    "||",
+    "==",
+    "!=",
+    "<=",
+    ">=",
+    "+=",
+    "-=",
+    "*=",
+    "/=",
+    "%=",
+    "&=",
+    "|=",
+    "^=",
+    "..",
+)
+
+RUST_ROOT_PATH_PREDECESSORS = frozenset(
+    {
+        "(",
+        "[",
+        "{",
+        ",",
+        ";",
+        "=",
+        "=>",
+        "->",
+        ":",
+        "!",
+        "&&",
+        "||",
+        "==",
+        "!=",
+        "<=",
+        ">=",
+        "+",
+        "-",
+        "*",
+        "/",
+        "%",
+        "&",
+        "|",
+        "^",
+        "?",
+        "return",
+        "break",
+        "yield",
+        "else",
+        "in",
+        "let",
+        "const",
+        "static",
+        "move",
+    }
+)
+
+
+def _rust_code_tokens(source: str) -> tuple[str, tuple[RustToken, ...]]:
+    """Tokenize Rust code while excluding comments and literal contents."""
+    clean = _strip_rust_comments(source)
+    tokens = []
+    index = 0
+    while index < len(clean):
+        if clean[index].isspace():
+            index += 1
+            continue
+        raw_end = _skip_rust_raw_string(clean, index) if clean[index] == "r" else None
+        if raw_end is not None:
+            index = raw_end
+            continue
+        if clean[index] == '"' or _is_rust_character_literal_start(clean, index):
+            index = _skip_rust_quoted(clean, index)
+            continue
+        identifier = RUST_INCLUDE_IDENTIFIER.match(clean, index)
+        if identifier is not None:
+            tokens.append(RustToken(identifier.group(), index, identifier.end()))
+            index = identifier.end()
+            continue
+        symbol = next(
+            (
+                candidate
+                for candidate in RUST_MULTI_CHAR_TOKENS
+                if clean.startswith(candidate, index)
+            ),
+            clean[index],
+        )
+        tokens.append(RustToken(symbol, index, index + len(symbol)))
+        index += len(symbol)
+    return clean, tuple(tokens)
+
+
+def _has_nonroot_include_qualifier(
+    tokens: tuple[RustToken, ...], include_start: int
+) -> bool:
+    token_index = next(
+        (
+            index
+            for index, token in enumerate(tokens)
+            if token.start == include_start
+        ),
+        None,
+    )
+    if token_index is None or token_index == 0:
+        return False
+    if tokens[token_index - 1].value != "::":
+        return False
+    if token_index == 1:
+        return False
+    return tokens[token_index - 2].value not in RUST_ROOT_PATH_PREDECESSORS
+
+
 def _skip_compile_input_whitespace(source: str, index: int) -> int:
     while index < len(source) and source[index].isspace():
         index += 1
@@ -1371,6 +1521,7 @@ def _compile_input_literal(
 def compile_input_targets_in_source(relative: str, source: str) -> set[str]:
     """Parse all production include macros, rejecting forms outside the audit grammar."""
     clean = _strip_rust_comments(source)
+    _, tokens = _rust_code_tokens(clean)
     targets = set()
     index = 0
     while index < len(clean):
@@ -1388,10 +1539,7 @@ def compile_input_targets_in_source(relative: str, source: str) -> set[str]:
         index = match.end()
         if match.group() not in {"include_str", "include_bytes"}:
             continue
-        if re.search(r"\buse\s+(?!super::)[^;]*\*\s*;", clean):
-            raise ValueError(f"untrusted production include namespace in {relative}")
-        namespace = clean[:match.start()].rstrip()
-        if re.search(r"[A-Za-z_][A-Za-z0-9_]*::$", namespace):
+        if _has_nonroot_include_qualifier(tokens, match.start()):
             raise ValueError(f"untrusted production include namespace in {relative}")
         index = _skip_compile_input_whitespace(clean, index)
         if index >= len(clean) or clean[index] != "!":
@@ -1492,6 +1640,96 @@ def _rust_function_items(source: str) -> list[RustFunctionItem]:
 
 def _semantic_body_sha256(body: str) -> str:
     return sha256(" ".join(body.split()).encode("utf-8"))
+
+
+def _is_plain_super_glob(
+    tokens: tuple[RustToken, ...],
+    use_index: int,
+    statement: tuple[RustToken, ...],
+) -> bool:
+    if tuple(token.value for token in statement) != (
+        "use",
+        "super",
+        "::",
+        "*",
+        ";",
+    ):
+        return False
+    if use_index == 0:
+        return True
+    return tokens[use_index - 1].value not in {"pub", ")"}
+
+
+def production_glob_occurrences(
+    sources: dict[str, str],
+) -> tuple[ProductionGlobOccurrence, ...]:
+    """Inventory every production glob import except an exact plain super glob."""
+    occurrences = []
+    for relative in sorted(sources):
+        clean, tokens = _rust_code_tokens(sources[relative])
+        items = _rust_function_items(clean)
+        for use_index, token in enumerate(tokens):
+            if token.value != "use":
+                continue
+            statement_end = next(
+                (
+                    index
+                    for index in range(use_index + 1, len(tokens))
+                    if tokens[index].value == ";"
+                ),
+                None,
+            )
+            if statement_end is None:
+                if any(
+                    candidate.value == "*"
+                    for candidate in tokens[use_index + 1 :]
+                ):
+                    raise ValueError(
+                        f"unsupported production glob import in {relative}"
+                    )
+                continue
+            statement = tokens[use_index : statement_end + 1]
+            if not any(candidate.value == "*" for candidate in statement):
+                continue
+            if _is_plain_super_glob(tokens, use_index, statement):
+                continue
+            item = _enclosing_rust_item(items, token.start)
+            enclosing_item = item.name if item is not None else "<module>"
+            context = item.body if item is not None else clean
+            normalized_statement = " ".join(
+                candidate.value for candidate in statement
+            )
+            occurrences.append(
+                ProductionGlobOccurrence(
+                    source_file=relative,
+                    enclosing_item=enclosing_item,
+                    statement_sha256=sha256(
+                        normalized_statement.encode("utf-8")
+                    ),
+                    context_sha256=_semantic_body_sha256(context),
+                )
+            )
+    return tuple(occurrences)
+
+
+def require_audited_production_glob_imports(sources: dict[str, str]) -> None:
+    """Deny any production non-super glob occurrence outside the exact audit."""
+    actual = production_glob_occurrences(sources)
+    if actual != AUDITED_PRODUCTION_GLOB_OCCURRENCES:
+        missing = [
+            occurrence._asdict()
+            for occurrence in AUDITED_PRODUCTION_GLOB_OCCURRENCES
+            if occurrence not in actual
+        ]
+        unexpected = [
+            occurrence._asdict()
+            for occurrence in actual
+            if occurrence not in AUDITED_PRODUCTION_GLOB_OCCURRENCES
+        ]
+        raise ValueError(
+            "untrusted production glob imports: "
+            f"missing={missing}, unexpected={unexpected}"
+        )
 
 
 def _has_real_rust_assertion(body: str) -> bool:
