@@ -278,7 +278,7 @@
       "id": "boltzcli",
       "negative_reachability": {
         "retired_authority_id": "boltz_swaps",
-        "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b",
+        "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c",
         "status": "passed"
       },
       "owner_task": "liquidity-authority-decommission",
@@ -292,7 +292,7 @@
       "id": "close",
       "negative_reachability": {
         "retired_authority_id": "channel_lifecycle",
-        "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b",
+        "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c",
         "status": "passed"
       },
       "owner_task": "liquidity-authority-decommission",
@@ -306,7 +306,7 @@
       "id": "connect",
       "negative_reachability": {
         "retired_authority_id": "channel_lifecycle",
-        "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b",
+        "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c",
         "status": "passed"
       },
       "owner_task": "liquidity-authority-decommission",
@@ -320,7 +320,7 @@
       "id": "fundchannel",
       "negative_reachability": {
         "retired_authority_id": "channel_lifecycle",
-        "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b",
+        "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c",
         "status": "passed"
       },
       "owner_task": "liquidity-authority-decommission",
@@ -334,7 +334,7 @@
       "id": "lnplus_https",
       "negative_reachability": {
         "retired_authority_id": "lnplus_swaps",
-        "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b",
+        "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c",
         "status": "passed"
       },
       "owner_task": "liquidity-authority-decommission",
@@ -348,7 +348,7 @@
       "id": "pay",
       "negative_reachability": {
         "retired_authority_id": "autonomous_planner",
-        "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b",
+        "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c",
         "status": "passed"
       },
       "owner_task": "liquidity-authority-decommission",
@@ -362,7 +362,7 @@
       "id": "signmessage",
       "negative_reachability": {
         "retired_authority_id": "external_coordinator",
-        "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b",
+        "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c",
         "status": "passed"
       },
       "owner_task": "liquidity-authority-decommission",
@@ -451,14 +451,14 @@
   ],
   "provenance": {
     "generator": "tools/port/gen_plugin_inventory.py",
-    "generator_version": 14,
+    "generator_version": 15,
     "python_source_commit": "a5c2e2f65019df5cefe4e1261b7de2823a03e448",
     "rust_main_blob_oid": "0eade0a1685d230ae3dc73934a34949e946d1e15",
     "rust_main_sha256": "915c492caec67f758db24844326357fdf41eace0e9626df4394e43dea5b3e424",
     "rust_release_file_count": 308,
-    "rust_release_scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b",
-    "rust_source_commit": "8de6f8c92b65d7765daf10a593dcbeb7bdea1ae8",
-    "rust_source_tree": "46c08470f911a35ac9b7c2afdbb276ac544dd933",
+    "rust_release_scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c",
+    "rust_source_commit": "6190a26490830b6fb7b0a0a5cac817413081d0a7",
+    "rust_source_tree": "45b603925ae83e295985a999955991aa7470f03b",
     "source_sha256": {
       "cl-revenue-ops.py": "bc6d572f6dbc4b4c0417f27bbb459e3dd6bd1e938086e194e98dba481cc33945",
       "modules/__init__.py": "5f3fa204525d338ff700bee110f1ced3c529878d24f9cb0ff65601c6fb793b3e",
@@ -2273,7 +2273,7 @@
     },
     "retired_authorities": {
       "proven": 5,
-      "sha256": "e4972dd742d7ee4773d05640ff4b9b52812e95a7561120b642ecab727155ee48",
+      "sha256": "472bb8c8720c7664b242907c1b68ce2b62c6a56ecc6b0a22fc6b0c2725c75439",
       "total": 5
     },
     "retired_external_boundaries": {
@@ -2312,7 +2312,7 @@
         "constructor_wiring_absent"
       ],
       "proof_status": "passed",
-      "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b"
+      "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c"
     },
     {
       "evidence_anchors": [
@@ -2343,7 +2343,7 @@
         "constructor_wiring_absent"
       ],
       "proof_status": "passed",
-      "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b"
+      "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c"
     },
     {
       "evidence_anchors": [
@@ -2374,7 +2374,7 @@
         "constructor_wiring_absent"
       ],
       "proof_status": "passed",
-      "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b"
+      "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c"
     },
     {
       "evidence_anchors": [
@@ -2405,7 +2405,7 @@
         "constructor_wiring_absent"
       ],
       "proof_status": "passed",
-      "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b"
+      "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c"
     },
     {
       "evidence_anchors": [
@@ -2436,10 +2436,10 @@
         "constructor_wiring_absent"
       ],
       "proof_status": "passed",
-      "scope_sha256": "02358c65cb372edcd2f97a0d636769c7d6bcd9a8ac9f4c267c34d176515ef05b"
+      "scope_sha256": "697d2e1bcbccf08d12fd41cf5bd87089a19c13ccd690f119719d710488d4b69c"
     }
   ],
-  "retired_authority_sha256": "e4972dd742d7ee4773d05640ff4b9b52812e95a7561120b642ecab727155ee48",
+  "retired_authority_sha256": "472bb8c8720c7664b242907c1b68ce2b62c6a56ecc6b0a22fc6b0c2725c75439",
   "rust_only_methods": [
     {
       "modes": [
