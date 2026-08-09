@@ -763,6 +763,49 @@ def test_retired_literal_allowlist_rejects_same_file_remove_and_add(tmp_path):
     assert ("retired_authority_proof", "channel_lifecycle") in blockers
 
 
+def add_rust_compile_fixtures(repo: Path) -> None:
+    for relative in (
+        "fixtures/config_types.json",
+        "fixtures/options.json",
+        "fixtures/port/rpc_params.json",
+    ):
+        target = repo / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / relative, target)
+
+
+def test_retired_literal_allowlist_rejects_compiling_same_item_label_relocation(tmp_path):
+    repo = committed_rust_scope(tmp_path)
+    add_rust_compile_fixtures(repo)
+    relative = "crates/revops/src/lifecycle.rs"
+    source = (repo / relative).read_text()
+    original = """            Self::Connect => "connect",
+            Self::Disconnect => "disconnect",
+"""
+    relocated = """            Self::Disconnect => "disconnect",
+            Self::Connect => "connect",
+"""
+    assert source.count(original) == 1
+    source = source.replace(original, relocated, 1)
+    commit_scope_file(repo, relative, source, "relocate connect label")
+
+    subprocess.run(
+        ["cargo", "check", "--offline", "--quiet", "-p", "revops"],
+        cwd=repo,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+
+    inventory = load_generator().generate(PYTHON_REPO, PYTHON_COMMIT, repo)[
+        "fixtures/port/plugin_inventory.json"
+    ]
+    authority = retired_authority(inventory, "channel_lifecycle")
+    assert authority["proof_status"] == "failed"
+    blockers = {(row["kind"], row["id"]) for row in inventory["readiness"]["blockers"]}
+    assert ("retired_authority_proof", "channel_lifecycle") in blockers
+
+
 def retired_authority(inventory: dict[str, Any], authority_id: str) -> dict[str, Any]:
     return next(row for row in inventory["retired_authorities"] if row["id"] == authority_id)
 
@@ -821,6 +864,54 @@ def malformed_retired_boundary(inventory: dict[str, Any]) -> None:
     inventory["external_boundaries"].append({"requirement": "retired_or_replaced"})
 
 
+def incomplete_id_bearing_authority(inventory: dict[str, Any]) -> None:
+    row = retired_authority(inventory, "channel_lifecycle")
+    row.clear()
+    row.update(
+        {
+            "id": "channel_lifecycle",
+            "scope_sha256": inventory["provenance"]["rust_release_scope_sha256"],
+            "proof_status": "passed",
+            "failures": [],
+        }
+    )
+
+
+def wrong_type_authority(inventory: dict[str, Any]) -> None:
+    retired_authority(inventory, "channel_lifecycle")["proof_kinds"] = "not-a-list"
+
+
+def tampered_authority_contract(inventory: dict[str, Any]) -> None:
+    retired_authority(inventory, "channel_lifecycle")["explanation"] = "tampered"
+
+
+def incomplete_id_bearing_retired_boundary(inventory: dict[str, Any]) -> None:
+    row = retired_boundary(inventory, "fundchannel")
+    negative = dict(row["negative_reachability"])
+    row.clear()
+    row.update(
+        {
+            "id": "fundchannel",
+            "requirement": "retired_or_replaced",
+            "negative_reachability": negative,
+        }
+    )
+
+
+def wrong_type_retired_boundary(inventory: dict[str, Any]) -> None:
+    retired_boundary(inventory, "fundchannel")["python_evidence"] = {}
+
+
+def tampered_retired_boundary_contract(inventory: dict[str, Any]) -> None:
+    retired_boundary(inventory, "fundchannel")["owner_task"] = "tampered"
+
+
+def recompute_retired_authority_digest(inventory: dict[str, Any]) -> None:
+    inventory["retired_authority_sha256"] = load_generator().retired_authority_digest(
+        inventory["retired_authorities"]
+    )
+
+
 def forge_retired_authority_digest(inventory: dict[str, Any]) -> None:
     inventory["retired_authority_sha256"] = "0" * 64
 
@@ -853,6 +944,34 @@ def test_readiness_rejects_forged_retired_receipt_relationships(
     assert expected_blocker in blockers
     assert readiness["blockers"] == sorted(
         readiness["blockers"], key=lambda row: (row["kind"], row["id"])
+    )
+
+
+@pytest.mark.parametrize(
+    ("mutator", "expected_blocker"),
+    [
+        (incomplete_id_bearing_authority, ("retired_authority_shape", "channel_lifecycle")),
+        (wrong_type_authority, ("retired_authority_shape", "channel_lifecycle")),
+        (tampered_authority_contract, ("retired_authority_contract", "channel_lifecycle")),
+        (incomplete_id_bearing_retired_boundary, ("retired_boundary_shape", "fundchannel")),
+        (wrong_type_retired_boundary, ("retired_boundary_shape", "fundchannel")),
+        (tampered_retired_boundary_contract, ("retired_boundary_contract", "fundchannel")),
+    ],
+)
+def test_readiness_rejects_id_bearing_incomplete_wrong_type_or_tampered_receipts(
+    tmp_path, mutator, expected_blocker
+):
+    inventory = generated_from_committed_scope(tmp_path)["fixtures/port/plugin_inventory.json"]
+    mutator(inventory)
+    recompute_retired_authority_digest(inventory)
+
+    readiness = load_generator().readiness_summary(inventory)
+
+    blockers = {(row["kind"], row["id"]) for row in readiness["blockers"]}
+    assert expected_blocker in blockers
+    assert readiness["blockers"] == sorted(
+        readiness["blockers"],
+        key=lambda row: (row["kind"], row["id"], row["actual"], row["required"]),
     )
 
 

@@ -63,12 +63,14 @@ class RetiredExternalBoundaryContract(NamedTuple):
 
 
 class ApprovedRetiredLiteralOccurrence(NamedTuple):
-    """One existing non-action quoted literal, pinned by exact semantic context."""
+    """One non-action literal, pinned to its enclosing Rust item and statement."""
 
     source_file: str
     literal: str
     enclosing_item: str
     context_sha256: str
+    enclosing_item_sha256: str
+    item_literal_index: int
 
 
 RETIRED_EVIDENCE_ANCHOR_FINGERPRINTS = (
@@ -201,80 +203,105 @@ RETIRED_EXTERNAL_BOUNDARY_CONTRACTS = (
 )
 
 # Existing observer and analytics literals are not action authority. Each
-# exception is pinned to its path, enclosing item, and normalized source line,
-# so removals, relocations, mutation, and additions all invalidate the receipt.
+# exception is pinned to its path, whole normalized enclosing item, per-item
+# literal index, and normalized statement, so swaps, relocations, mutations,
+# and additions all invalidate the receipt.
 APPROVED_RETIRED_LITERAL_OCCURRENCES = (
     ApprovedRetiredLiteralOccurrence(
         "crates/revops-analytics/src/demand_flow.rs",
         "pay",
         "<module>",
         "b1963414a97f9d604bf0ed1ca32d1e9a7804527f14a4d5503bf9f0ede65805e8",
+        "1d702918917e09a6aa7a5691d7dbf0ea77cf0892098bf69961198eaea997f3aa",
+        0,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/lifecycle.rs",
         "connect",
         "as_str",
         "b176694b8489fd00812f4d10d6385077c3a3451dcbabc9f8254f72164cd0c7d0",
+        "31318216c3955ee3d493958383fc6da8b7d7333731714c5929252f78052710c6",
+        0,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/main.rs",
         "connect",
         "main",
         "f437315927fbf2d406df91a9f07b0508ba8010ae24b4303f3b1a4a10408f3419",
+        "5c5d2ac2a1dc0dbf1f40b5250e56631b1f18a01676e0fbb7f8dc46f4f5f83876",
+        0,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/main.rs",
         "connect",
         "main",
         "32ac127b204b316e58ddef2920b5ff2fd0508abc1eaf73e5bba17857e03966c0",
+        "5c5d2ac2a1dc0dbf1f40b5250e56631b1f18a01676e0fbb7f8dc46f4f5f83876",
+        1,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/notify.rs",
         "connect",
         "on_connect",
         "2d14d323334de0d2a7efb7f4f8cd096177177948153b56145aeec3f4081212e5",
+        "aec1cbb7935a125e37731b9dd49c6b211b13f23d1a4a590b487ff4a34b9939c3",
+        0,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/notify.rs",
         "connect",
         "extract_peer_id_method_1_nested_under_topic",
         "cef4dfbc1b7e2a1dc35c749849bcbc88c4e173d243de66784871aa8435f09531",
+        "e7af9a4aa718f0d0aad003445dcda8795a94cae9dbb677d016b7d8e58d089e64",
+        0,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/notify.rs",
         "connect",
         "extract_peer_id_method_1_nested_under_topic",
         "65248f77829ba0f49c35968651fc0124ba317f6f68236455005a67b711e828cb",
+        "e7af9a4aa718f0d0aad003445dcda8795a94cae9dbb677d016b7d8e58d089e64",
+        1,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/notify.rs",
         "connect",
         "extract_peer_id_method_2_direct_id",
         "98edc36da5974c0657e9b7ba1535834ab92cfcc2b9956ffc55b51a9f98b2ece3",
+        "44d4564cd032139c028555c78a66bb661ea00c383c5ecb190f6467432da8e11c",
+        0,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/notify.rs",
         "connect",
         "extract_peer_id_method_3_nested_peer_id",
         "b4c881243a1aca48a7b9bffa51079e46a18ce1ece1e2385cbd5e8a4ad1870752",
+        "32b6d707ba183f361f5a8f9faf58cbae1dc390dd48f3b482426def84eb93326c",
+        0,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/notify.rs",
         "connect",
         "extract_peer_id_method_3_nested_peer_id",
         "d6171ccdc89bba9a6b618fccc25c7dfcae780a360ff7bf53f7128d25c5e1e5a1",
+        "32b6d707ba183f361f5a8f9faf58cbae1dc390dd48f3b482426def84eb93326c",
+        1,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/notify.rs",
         "connect",
         "extract_peer_id_none_when_absent",
         "48fbd778a6de4f95b49471915dff4b54d7173a164e43349a94a01421192cd4c5",
+        "b197d7f0a8cc5dc4506aa081ae75ce2e7b5f7b1363e67f2b6ab345c650a5b594",
+        0,
     ),
     ApprovedRetiredLiteralOccurrence(
         "crates/revops/src/rpc_total_cost_budget.rs",
         "close",
         "build_total_cost_budget",
         "063a67cb4a61b4e65fa00a1d6d2f6f60f6f560574b3cee5c2324cc6280085a6c",
+        "25eb17e5c2e2fc3019f18098a89ac8f99fb9b2044147f9666d0de0362e5afe08",
+        0,
     ),
 )
 
@@ -1313,15 +1340,27 @@ def _missing_evidence_anchors(repo_root: Path) -> list[str]:
     return missing
 
 
-def _enclosing_rust_item(items: list[RustFunctionItem], position: int) -> str:
+def _enclosing_rust_item(
+    items: list[RustFunctionItem], position: int
+) -> RustFunctionItem | None:
     matches = [
         item
         for item in items
         if item.body_start <= position < item.body_end
     ]
     if not matches:
-        return "<module>"
-    return min(matches, key=lambda item: item.body_end - item.body_start).name
+        return None
+    return min(matches, key=lambda item: item.body_end - item.body_start)
+
+
+def _item_literal_index(
+    source: str, literal: str, item_start: int, position: int
+) -> int:
+    quoted = re.escape(f'"{literal}"')
+    return sum(
+        1
+        for _ in re.finditer(quoted, source[item_start:position])
+    )
 
 
 def _literal_occurrences(
@@ -1333,6 +1372,15 @@ def _literal_occurrences(
         items = _rust_function_items(clean)
         for literal in literals:
             for match in re.finditer(re.escape(f'"{literal}"'), clean):
+                item = _enclosing_rust_item(items, match.start())
+                if item is None:
+                    enclosing_item = "<module>"
+                    enclosing_sha256 = _semantic_body_sha256(clean)
+                    item_start = 0
+                else:
+                    enclosing_item = item.name
+                    enclosing_sha256 = _semantic_body_sha256(item.body)
+                    item_start = item.body_start
                 line_start = clean.rfind("\n", 0, match.start()) + 1
                 line_end = clean.find("\n", match.end())
                 if line_end < 0:
@@ -1342,8 +1390,12 @@ def _literal_occurrences(
                     ApprovedRetiredLiteralOccurrence(
                         relative,
                         literal,
-                        _enclosing_rust_item(items, match.start()),
+                        enclosing_item,
                         sha256(context.encode("utf-8")),
+                        enclosing_sha256,
+                        _item_literal_index(
+                            clean, literal, item_start, match.start()
+                        ),
                     )
                 )
     return tuple(sorted(occurrences))
@@ -1497,6 +1549,115 @@ def _receipt_rows_by_id(
     }
 
 
+RETIRED_AUTHORITY_RECEIPT_KEYS = frozenset(
+    {
+        "id",
+        "explanation",
+        "proof_kinds",
+        "evidence_anchors",
+        "scope_sha256",
+        "proof_status",
+        "failures",
+    }
+)
+RETIRED_BOUNDARY_RECEIPT_KEYS = frozenset(
+    {
+        "id",
+        "requirement",
+        "python_evidence",
+        "owner_task",
+        "rust_adapter",
+        "rust_transport",
+        "explanation",
+        "negative_reachability",
+    }
+)
+RETIRED_NEGATIVE_REACHABILITY_KEYS = frozenset(
+    {"status", "retired_authority_id", "scope_sha256"}
+)
+RETIRED_AUTHORITY_FAILURE_KINDS = frozenset(
+    {
+        "retired_paths_absent",
+        "manifest_aliases_absent",
+        "production_action_literals_absent",
+        "constructor_wiring_absent",
+        "coordinator_tokens_absent",
+        "evidence_anchors_present",
+    }
+)
+
+
+def _retired_authority_receipt_error(
+    row: dict[str, Any], contract: RetiredAuthorityContract
+) -> str | None:
+    if set(row) != RETIRED_AUTHORITY_RECEIPT_KEYS:
+        return "shape"
+    if (
+        not isinstance(row["id"], str)
+        or not isinstance(row["explanation"], str)
+        or not isinstance(row["proof_kinds"], list)
+        or not all(isinstance(kind, str) for kind in row["proof_kinds"])
+        or not isinstance(row["evidence_anchors"], list)
+        or not all(
+            isinstance(anchor, dict)
+            and set(anchor) == {"anchor", "semantic_body_sha256"}
+            and all(isinstance(value, str) for value in anchor.values())
+            for anchor in row["evidence_anchors"]
+        )
+        or not isinstance(row["scope_sha256"], str)
+        or not isinstance(row["proof_status"], str)
+        or not isinstance(row["failures"], list)
+        or not all(isinstance(failure, str) for failure in row["failures"])
+    ):
+        return "shape"
+    if (
+        row["id"] != contract.id
+        or row["explanation"] != contract.explanation
+        or row["proof_kinds"] != list(contract.proof_kinds)
+        or row["evidence_anchors"] != evidence_anchor_receipts()
+        or row["proof_status"] not in {"passed", "failed"}
+        or len(set(row["failures"])) != len(row["failures"])
+        or not set(row["failures"]).issubset(RETIRED_AUTHORITY_FAILURE_KINDS)
+        or (row["proof_status"] == "passed" and row["failures"])
+        or (row["proof_status"] == "failed" and not row["failures"])
+    ):
+        return "contract"
+    return None
+
+
+def _retired_boundary_receipt_error(
+    row: dict[str, Any], contract: RetiredExternalBoundaryContract
+) -> str | None:
+    if set(row) != RETIRED_BOUNDARY_RECEIPT_KEYS:
+        return "shape"
+    negative = row["negative_reachability"]
+    if (
+        not isinstance(row["id"], str)
+        or not isinstance(row["requirement"], str)
+        or not isinstance(row["python_evidence"], list)
+        or not isinstance(row["owner_task"], str)
+        or not isinstance(row["rust_transport"], str)
+        or not isinstance(row["explanation"], str)
+        or not isinstance(negative, dict)
+        or set(negative) != RETIRED_NEGATIVE_REACHABILITY_KEYS
+        or not all(isinstance(value, str) for value in negative.values())
+    ):
+        return "shape"
+    if (
+        row["id"] != contract.id
+        or row["requirement"] != "retired_or_replaced"
+        or row["python_evidence"] != []
+        or row["owner_task"] != "liquidity-authority-decommission"
+        or row["rust_adapter"] is not None
+        or row["rust_transport"] != "retired"
+        or row["explanation"] != contract.explanation
+        or negative["retired_authority_id"] != contract.authority_id
+        or negative["status"] not in {"passed", "failed"}
+    ):
+        return "contract"
+    return None
+
+
 def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
     rpcs = inventory["python_rpcs"]
     loops = inventory["loops"]
@@ -1616,8 +1777,46 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
         "retired_boundary_inventory",
         blockers,
     )
-    provenance_scope = inventory["provenance"].get("rust_release_scope_sha256")
+    authority_contracts = {
+        contract.id: contract for contract in RETIRED_AUTHORITY_CONTRACTS
+    }
+    boundary_contracts = {
+        contract.id: contract for contract in RETIRED_EXTERNAL_BOUNDARY_CONTRACTS
+    }
+    complete_authority_rows: dict[str, dict[str, Any]] = {}
     for authority_id, row in authority_rows.items():
+        error = _retired_authority_receipt_error(
+            row, authority_contracts[authority_id]
+        )
+        if error is not None:
+            blockers.append(
+                _blocker(
+                    f"retired_authority_{error}",
+                    authority_id,
+                    "invalid" if error == "shape" else "mismatch",
+                    "exact_receipt" if error == "shape" else "contract_values",
+                )
+            )
+        if error != "shape":
+            complete_authority_rows[authority_id] = row
+
+    complete_boundary_rows: dict[str, dict[str, Any]] = {}
+    for boundary_id, row in retired_boundary_rows.items():
+        error = _retired_boundary_receipt_error(row, boundary_contracts[boundary_id])
+        if error is not None:
+            blockers.append(
+                _blocker(
+                    f"retired_boundary_{error}",
+                    boundary_id,
+                    "invalid" if error == "shape" else "mismatch",
+                    "exact_receipt" if error == "shape" else "contract_values",
+                )
+            )
+        if error != "shape":
+            complete_boundary_rows[boundary_id] = row
+
+    provenance_scope = inventory["provenance"].get("rust_release_scope_sha256")
+    for authority_id, row in complete_authority_rows.items():
         if row.get("scope_sha256") != provenance_scope:
             blockers.append(
                 _blocker(
@@ -1646,12 +1845,10 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
                 expected_digest,
             )
         )
-    for boundary_id, row in retired_boundary_rows.items():
-        negative = row.get("negative_reachability")
-        if not isinstance(negative, dict):
-            negative = {}
+    for boundary_id, row in complete_boundary_rows.items():
+        negative = row["negative_reachability"]
         expected_authority = expected_retired_links[boundary_id]
-        actual_authority = negative.get("retired_authority_id")
+        actual_authority = negative["retired_authority_id"]
         if actual_authority != expected_authority:
             blockers.append(
                 _blocker(
@@ -1661,19 +1858,19 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
                     expected_authority,
                 )
             )
-        if negative.get("scope_sha256") != provenance_scope:
+        if negative["scope_sha256"] != provenance_scope:
             blockers.append(
                 _blocker(
                     "retired_boundary_scope",
                     boundary_id,
-                    str(negative.get("scope_sha256")),
+                    str(negative["scope_sha256"]),
                     str(provenance_scope),
                 )
             )
-        linked_row = authority_rows.get(expected_authority)
+        linked_row = complete_authority_rows.get(expected_authority)
         if linked_row is not None:
-            expected_status = linked_row.get("proof_status")
-            actual_status = negative.get("status")
+            expected_status = linked_row["proof_status"]
+            actual_status = negative["status"]
             if actual_status != expected_status:
                 blockers.append(
                     _blocker(
