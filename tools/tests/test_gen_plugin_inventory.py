@@ -721,6 +721,48 @@ def test_python_provenance_ignores_replacement_of_approved_commit(tmp_path):
     ).hexdigest()
 
 
+def test_git_environment_drops_inherited_repository_and_config_controls(monkeypatch):
+    module = load_generator()
+    inherited = (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_KEY_0",
+        "GIT_CONFIG_VALUE_0",
+    )
+    for key in inherited:
+        monkeypatch.setenv(key, "attacker-controlled")
+
+    environment = module.git_environment()
+
+    assert not (set(inherited) & environment.keys())
+    assert environment["GIT_NO_REPLACE_OBJECTS"] == "1"
+    assert environment["GIT_CONFIG_NOSYSTEM"] == "1"
+    assert environment["GIT_CONFIG_GLOBAL"] == os.devnull
+    assert environment["GIT_TERMINAL_PROMPT"] == "0"
+
+
+def test_rust_identity_ignores_inherited_git_repository_redirects(tmp_path, monkeypatch):
+    module = load_generator()
+    target = init_rust_scope_repo(tmp_path / "target")
+    redirected = init_rust_scope_repo(tmp_path / "redirected")
+    commit_scope_file(
+        redirected,
+        "crates/revops/src/config_resolve.rs",
+        "pub const VALUE: u8 = 99;\n",
+        "change redirected source",
+    )
+    expected = module.rust_source_identity(target)
+
+    monkeypatch.setenv("GIT_DIR", str(redirected / ".git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(redirected))
+
+    assert module.rust_source_identity(target) == expected
+
+
 def test_compile_input_discovery_ignores_comments_and_accepts_raw_multiline_macro():
     module = load_generator()
     source = '''// include_str!("../../../fixtures/ignored.json")
@@ -745,6 +787,37 @@ def test_compile_input_discovery_rejects_composed_or_escaped_forms(source):
     module = load_generator()
     with pytest.raises(ValueError, match="unsupported production include argument"):
         module.compile_input_targets_in_source("crates/revops/src/bad.rs", source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        'include!("../../../generated.rs");\n',
+        '::include! { "../../../generated.rs" }\n',
+    ),
+)
+def test_compile_input_discovery_classifies_builtin_include_source(source):
+    assert load_generator().compile_input_targets_in_source(
+        "crates/revops/src/lib.rs", source
+    ) == {"generated.rs"}
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        'include!(concat!("..", "/generated.rs"));\n',
+        'custom::include!("../../../generated.rs");\n',
+        'use include as generated;\n',
+    ),
+)
+def test_compile_input_discovery_rejects_unsupported_include_source_forms(source):
+    with pytest.raises(
+        ValueError,
+        match="unsupported production include|untrusted production include namespace",
+    ):
+        load_generator().compile_input_targets_in_source(
+            "crates/revops/src/bad.rs", source
+        )
 
 
 @pytest.mark.parametrize(
@@ -803,18 +876,35 @@ def test_compile_input_discovery_rejects_nonbuiltin_namespace_or_glob_shadow():
         module.require_audited_production_glob_imports(sources)
 
 
-def test_production_glob_inventory_ignores_comments_strings_and_plain_super_globs():
+def test_production_glob_inventory_ignores_comments_strings_and_test_super_globs():
     module = load_generator()
     sources = module.production_compile_input_sources(ROOT)
     sources["crates/revops/src/glob_trivia.rs"] = '''
 const NOTE: &str = "use dependency::*;";
 // use dependency::*;
-fn local_test_namespace() {
+#[cfg(test)]
+mod tests {
     use super::*;
 }
 '''
 
     module.require_audited_production_glob_imports(sources)
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        "fn production_scope() { use super::*; }\n",
+        "mod production_scope { use super::*; }\n",
+    ),
+)
+def test_production_glob_inventory_rejects_plain_super_glob_outside_cfg_test(source):
+    module = load_generator()
+    sources = module.production_compile_input_sources(ROOT)
+    sources["crates/revops/src/untrusted_super.rs"] = source
+
+    with pytest.raises(ValueError, match="untrusted production glob imports"):
+        module.require_audited_production_glob_imports(sources)
 
 
 @pytest.mark.parametrize(
@@ -1010,6 +1100,59 @@ def test_retired_authority_rejects_injected_channel_lifecycle_action(tmp_path):
     channel_lifecycle = next(row for row in rows if row["id"] == "channel_lifecycle")
     assert channel_lifecycle["proof_status"] == "failed"
     assert "production_action_literals_absent" in channel_lifecycle["failures"]
+
+
+def test_retired_authority_rejects_static_composition_of_action_method(tmp_path):
+    repo = committed_rust_scope(tmp_path)
+    relative = "crates/revops/src/main.rs"
+    source = (repo / relative).read_text()
+    source += '\nconst RETIRED_METHOD: &str = concat!("fund", "channel");\n'
+    commit_scope_file(repo, relative, source, "compose retired action")
+
+    module = load_generator()
+    scope_digest = module.rust_source_identity(repo)["rust_release_scope_sha256"]
+    rows = module.retired_authorities(repo, scope_digest)
+    channel_lifecycle = next(
+        row for row in rows if row["id"] == "channel_lifecycle"
+    )
+    assert channel_lifecycle["proof_status"] == "failed"
+    assert "production_action_literals_absent" in channel_lifecycle["failures"]
+
+
+@pytest.mark.parametrize(
+    ("source", "authority_id", "failure"),
+    (
+        (
+            'const RETIRED: &str = "fundchannel";\n',
+            "channel_lifecycle",
+            "production_action_literals_absent",
+        ),
+        (
+            "fn probe() { with_boltz(); }\n",
+            "boltz_swaps",
+            "constructor_wiring_absent",
+        ),
+        (
+            'const COORDINATOR: &str = "mycelium";\n',
+            "external_coordinator",
+            "coordinator_tokens_absent",
+        ),
+    ),
+)
+def test_retired_authority_scans_build_scripts(
+    tmp_path, source, authority_id, failure
+):
+    repo = committed_rust_scope(tmp_path)
+    relative = "crates/revops/build.rs"
+    build_script = (repo / relative).read_text() + "\n" + source
+    commit_scope_file(repo, relative, build_script, "inject build script authority")
+
+    module = load_generator()
+    scope_digest = module.rust_source_identity(repo)["rust_release_scope_sha256"]
+    rows = module.retired_authorities(repo, scope_digest)
+    authority = next(row for row in rows if row["id"] == authority_id)
+    assert authority["proof_status"] == "failed"
+    assert failure in authority["failures"]
 
 
 def test_retired_authority_receipts_bind_semantic_anchor_fingerprints(tmp_path):

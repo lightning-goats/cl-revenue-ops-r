@@ -24,7 +24,7 @@ from typing import Any, NamedTuple
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 12
+GENERATOR_VERSION = 13
 INVENTORY_SCHEMA_VERSION = 3
 READINESS_SCHEMA_VERSION = 2
 
@@ -586,8 +586,19 @@ EXTRA_COMPILED_RPCS = {
 
 
 def git_environment() -> dict[str, str]:
-    """Disable local replacement metadata for every provenance object read."""
-    return {**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"}
+    """Run provenance reads without caller-controlled Git repository redirects."""
+    environment = {
+        key: value for key, value in os.environ.items() if not key.startswith("GIT_")
+    }
+    environment.update(
+        {
+            "GIT_NO_REPLACE_OBJECTS": "1",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_TERMINAL_PROMPT": "0",
+        }
+    )
+    return environment
 
 
 def git_show(repo: Path, commit: str, path: str) -> bytes:
@@ -1255,19 +1266,8 @@ def rust_source_identity(repo_root: Path) -> dict[str, Any]:
 
 
 def production_rust_sources(repo_root: Path) -> dict[str, str]:
-    """Read only tracked production Rust sources from the committed release scope."""
-    files = rust_release_files(repo_root)
-    source_files = tuple(
-        relative
-        for relative in files
-        if relative.startswith("crates/") and "/src/" in relative and relative.endswith(".rs")
-    )
-    if not source_files:
-        raise ValueError("Rust release scope has no tracked production Rust sources")
-    return {
-        relative: git_show(repo_root, "HEAD", relative).decode("utf-8")
-        for relative in source_files
-    }
+    """Read the same non-test compile-source scope used by provenance."""
+    return production_compile_input_sources(repo_root)
 
 
 def _tracked_text_or_empty(repo_root: Path, relative: str) -> str:
@@ -1537,7 +1537,7 @@ def compile_input_targets_in_source(relative: str, source: str) -> set[str]:
             index += 1
             continue
         index = match.end()
-        if match.group() not in {"include_str", "include_bytes"}:
+        if match.group() not in {"include", "include_str", "include_bytes"}:
             continue
         if _has_nonroot_include_qualifier(tokens, match.start()):
             raise ValueError(f"untrusted production include namespace in {relative}")
@@ -1660,6 +1660,47 @@ def _is_plain_super_glob(
     return tokens[use_index - 1].value not in {"pub", ")"}
 
 
+def _matching_token_brace(
+    tokens: tuple[RustToken, ...], opening_index: int
+) -> int | None:
+    depth = 0
+    for index in range(opening_index, len(tokens)):
+        if tokens[index].value == "{":
+            depth += 1
+        elif tokens[index].value == "}":
+            depth -= 1
+            if depth == 0:
+                return index
+    return None
+
+
+def _cfg_test_item_ranges(
+    tokens: tuple[RustToken, ...],
+) -> tuple[tuple[int, int], ...]:
+    """Return exact #[cfg(test)] item ranges; broader cfg expressions stay production."""
+    marker = ("#", "[", "cfg", "(", "test", ")", "]")
+    values = tuple(token.value for token in tokens)
+    ranges = []
+    for start in range(0, len(tokens) - len(marker) + 1):
+        if values[start : start + len(marker)] != marker:
+            continue
+        body_start = None
+        item_end = None
+        for index in range(start + len(marker), len(tokens)):
+            if tokens[index].value == "{":
+                body_start = index
+                break
+            if tokens[index].value == ";":
+                item_end = index
+                break
+        if body_start is not None:
+            item_end = _matching_token_brace(tokens, body_start)
+        if item_end is None:
+            raise ValueError("unsupported cfg(test) production item")
+        ranges.append((tokens[start].start, tokens[item_end].end))
+    return tuple(ranges)
+
+
 def production_glob_occurrences(
     sources: dict[str, str],
 ) -> tuple[ProductionGlobOccurrence, ...]:
@@ -1668,6 +1709,7 @@ def production_glob_occurrences(
     for relative in sorted(sources):
         clean, tokens = _rust_code_tokens(sources[relative])
         items = _rust_function_items(clean)
+        cfg_test_ranges = _cfg_test_item_ranges(tokens)
         for use_index, token in enumerate(tokens):
             if token.value != "use":
                 continue
@@ -1691,7 +1733,9 @@ def production_glob_occurrences(
             statement = tokens[use_index : statement_end + 1]
             if not any(candidate.value == "*" for candidate in statement):
                 continue
-            if _is_plain_super_glob(tokens, use_index, statement):
+            if _is_plain_super_glob(tokens, use_index, statement) and any(
+                start <= token.start < end for start, end in cfg_test_ranges
+            ):
                 continue
             item = _enclosing_rust_item(items, token.start)
             enclosing_item = item.name if item is not None else "<module>"
@@ -1830,10 +1874,64 @@ def _literal_occurrences(
     return tuple(sorted(occurrences))
 
 
+def _static_concat_outputs(relative: str, source: str) -> set[str]:
+    """Evaluate direct builtin concat! calls made only from string literals."""
+    clean = _strip_rust_comments(source)
+    _, tokens = _rust_code_tokens(clean)
+    outputs = set()
+    index = 0
+    while index < len(clean):
+        raw_end = _skip_rust_raw_string(clean, index) if clean[index] == "r" else None
+        if raw_end is not None:
+            index = raw_end
+            continue
+        if clean[index] == '"' or _is_rust_character_literal_start(clean, index):
+            index = _skip_rust_quoted(clean, index)
+            continue
+        match = RUST_INCLUDE_IDENTIFIER.match(clean, index)
+        if match is None:
+            index += 1
+            continue
+        index = match.end()
+        if match.group() != "concat" or _has_nonroot_include_qualifier(
+            tokens, match.start()
+        ):
+            continue
+        cursor = _skip_compile_input_whitespace(clean, index)
+        if cursor >= len(clean) or clean[cursor] != "!":
+            continue
+        cursor = _skip_compile_input_whitespace(clean, cursor + 1)
+        if cursor >= len(clean) or clean[cursor] not in "([{":
+            continue
+        closing = {"(": ")", "[": "]", "{": "}"}[clean[cursor]]
+        cursor = _skip_compile_input_whitespace(clean, cursor + 1)
+        parts = []
+        while cursor < len(clean) and clean[cursor] != closing:
+            try:
+                part, cursor = _compile_input_literal(relative, clean, cursor)
+            except ValueError:
+                break
+            parts.append(part)
+            cursor = _skip_compile_input_whitespace(clean, cursor)
+            if cursor < len(clean) and clean[cursor] == ",":
+                cursor = _skip_compile_input_whitespace(clean, cursor + 1)
+            elif cursor >= len(clean) or clean[cursor] != closing:
+                break
+        if cursor < len(clean) and clean[cursor] == closing and parts:
+            outputs.add("".join(parts))
+            index = cursor + 1
+    return outputs
+
+
 def _unexpected_retired_action_literals(
     sources: dict[str, str], action_literals: tuple[str, ...]
 ) -> set[str]:
     unexpected = set()
+    composed_literals = {
+        value
+        for relative, source in sources.items()
+        for value in _static_concat_outputs(relative, source)
+    }
     for literal in action_literals:
         expected = tuple(
             sorted(
@@ -1847,6 +1945,8 @@ def _unexpected_retired_action_literals(
             for occurrence in _literal_occurrences(sources, (literal,))
         )
         if actual != expected:
+            unexpected.add(literal)
+        if literal in composed_literals:
             unexpected.add(literal)
     return unexpected
 
