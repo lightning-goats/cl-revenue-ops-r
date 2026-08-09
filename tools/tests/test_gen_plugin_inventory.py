@@ -442,6 +442,21 @@ def init_rust_scope_repo(tmp_path: Path) -> Path:
         ),
         "crates/revops/src/main.rs": "fn main() {}\n",
         "crates/revops/src/config_resolve.rs": "pub const VALUE: u8 = 1;\n",
+        "crates/revops/src/rpc_capex_status.rs": (
+            ROOT / "crates/revops/src/rpc_capex_status.rs"
+        ).read_text(),
+        "crates/revops/src/options_table.rs": (
+            ROOT / "crates/revops/src/options_table.rs"
+        ).read_text(),
+        "crates/revops/src/rpc_params.rs": (
+            ROOT / "crates/revops/src/rpc_params.rs"
+        ).read_text(),
+        "crates/revops/src/config_types.rs": (
+            ROOT / "crates/revops/src/config_types.rs"
+        ).read_text(),
+        "crates/revops-econ/src/pyfloat.rs": (
+            ROOT / "crates/revops-econ/src/pyfloat.rs"
+        ).read_text(),
         "fixtures/options.json": "{}\n",
         "fixtures/port/rpc_params.json": "{}\n",
         "fixtures/config_types.json": "{}\n",
