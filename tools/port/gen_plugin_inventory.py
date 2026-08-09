@@ -18,7 +18,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
@@ -32,6 +32,178 @@ RUST_RELEASE_PATHS = (
     "crates",
     "tools/port/gen_plugin_inventory.py",
 )
+
+class RetiredAuthorityContract(NamedTuple):
+    """Immutable proof requirements for one deliberately removed authority."""
+
+    id: str
+    explanation: str
+    retired_paths: tuple[str, ...]
+    manifest_aliases: tuple[str, ...]
+    action_literals: tuple[str, ...]
+    constructor_wires: tuple[str, ...]
+    coordinator_tokens: tuple[str, ...]
+
+    @property
+    def proof_kinds(self) -> tuple[str, ...]:
+        return (
+            "retired_paths_absent",
+            "manifest_aliases_absent",
+            "production_action_literals_absent",
+            "constructor_wiring_absent",
+        )
+
+
+class RetiredExternalBoundaryContract(NamedTuple):
+    """Immutable receipt link from an old external transport to its authority."""
+
+    id: str
+    authority_id: str
+    explanation: str
+
+
+RETIRED_EVIDENCE_ANCHORS = (
+    "crates/revops/tests/liquidity_authority_decommission.rs::"
+    "retired_executor_sources_are_physically_absent",
+    "crates/revops/tests/liquidity_authority_decommission.rs::"
+    "manifest_has_no_retired_rpc_or_option_aliases_and_keeps_the_core",
+    "crates/revops/tests/action_surface.rs::fundchannel_call_literal_is_absent",
+    "crates/revops/tests/action_surface.rs::"
+    "production_composition_spawns_only_retained_observer_passes",
+)
+
+RETIRED_AUTHORITY_CONTRACTS = (
+    RetiredAuthorityContract(
+        id="autonomous_planner",
+        explanation="autonomous planner authority was removed",
+        retired_paths=(
+            "crates/revops-capital/src/planner/mod.rs",
+            "crates/revops/src/capital_adapters.rs",
+            "crates/revops/src/capital_owner.rs",
+            "crates/revops/src/rpc_planner_execute.rs",
+        ),
+        manifest_aliases=("planner",),
+        action_literals=("pay",),
+        constructor_wires=("with_planner(",),
+        coordinator_tokens=(),
+    ),
+    RetiredAuthorityContract(
+        id="boltz_swaps",
+        explanation="Boltz swap authority was removed",
+        retired_paths=(
+            "crates/revops-boltz/Cargo.toml",
+            "crates/revops-capital/src/boltz_reservation.rs",
+            "crates/revops/src/boltz_boundaries.rs",
+            "crates/revops/src/boltz_config.rs",
+            "crates/revops/src/boltz_owner.rs",
+            "crates/revops/src/rpc_boltz_ops.rs",
+        ),
+        manifest_aliases=("crates/revops-boltz",),
+        action_literals=(),
+        constructor_wires=("with_boltz(",),
+        coordinator_tokens=(),
+    ),
+    RetiredAuthorityContract(
+        id="channel_lifecycle",
+        explanation="automatic channel open and close authority was removed",
+        retired_paths=(),
+        manifest_aliases=(),
+        action_literals=("connect", "fundchannel", "close"),
+        constructor_wires=(),
+        coordinator_tokens=(),
+    ),
+    RetiredAuthorityContract(
+        id="external_coordinator",
+        explanation="external coordinator authority was removed",
+        retired_paths=(),
+        manifest_aliases=(),
+        action_literals=("signmessage",),
+        constructor_wires=(),
+        coordinator_tokens=("sling", "hive", "mycelium", "fleet coordinator"),
+    ),
+    RetiredAuthorityContract(
+        id="lnplus_swaps",
+        explanation="LN+ swap authority was removed",
+        retired_paths=(
+            "crates/revops-lnplus/Cargo.toml",
+            "crates/revops/src/lnplus_adapters.rs",
+            "crates/revops/src/lnplus_runtime.rs",
+            "crates/revops/src/rpc_lnplus_status.rs",
+        ),
+        manifest_aliases=("crates/revops-lnplus",),
+        action_literals=(),
+        constructor_wires=("with_lnplus(",),
+        coordinator_tokens=(),
+    ),
+)
+
+RETIRED_EXTERNAL_BOUNDARY_CONTRACTS = (
+    RetiredExternalBoundaryContract(
+        id="boltzcli",
+        authority_id="boltz_swaps",
+        explanation="Boltz command transport was retired with its swap authority",
+    ),
+    RetiredExternalBoundaryContract(
+        id="close",
+        authority_id="channel_lifecycle",
+        explanation="automatic channel close authority was removed",
+    ),
+    RetiredExternalBoundaryContract(
+        id="connect",
+        authority_id="channel_lifecycle",
+        explanation="automatic peer connection authority was removed",
+    ),
+    RetiredExternalBoundaryContract(
+        id="fundchannel",
+        authority_id="channel_lifecycle",
+        explanation="automatic channel open authority was removed",
+    ),
+    RetiredExternalBoundaryContract(
+        id="lnplus_https",
+        authority_id="lnplus_swaps",
+        explanation="LN+ HTTPS transport was retired with its swap authority",
+    ),
+    RetiredExternalBoundaryContract(
+        id="pay",
+        authority_id="autonomous_planner",
+        explanation="autonomous planner payment authority was removed",
+    ),
+    RetiredExternalBoundaryContract(
+        id="signmessage",
+        authority_id="external_coordinator",
+        explanation="external coordinator signing authority was removed",
+    ),
+)
+
+# These exact strings already occur as retained observer or analytics data, not
+# action authority. Pin their source-local counts: any added occurrence fails
+# closed while the existing non-action vocabulary remains representable.
+NON_ACTION_RETIRED_LITERAL_COUNTS = {
+    ("crates/revops-analytics/src/demand_flow.rs", "pay"): 1,
+    ("crates/revops/src/lifecycle.rs", "connect"): 1,
+    ("crates/revops/src/main.rs", "connect"): 2,
+    ("crates/revops/src/notify.rs", "connect"): 7,
+    ("crates/revops/src/rpc_total_cost_budget.rs", "close"): 1,
+}
+
+RUST_ONLY_METHOD_CONTRACTS = (
+    (
+        "revenue-ping",
+        "revenue-r-ping",
+        ("autonomous_shadow", "passive_observer"),
+    ),
+    (
+        "revenue-rebalance-plan",
+        "revenue-r-rebalance-plan",
+        ("autonomous_shadow", "passive_observer"),
+    ),
+    (
+        "revops-fee-runway-status",
+        "revops-fee-runway-status",
+        ("autonomous_shadow", "canonical_inert_live", "passive_observer"),
+    ),
+)
+
 
 RPC_BOUNDARY_BY_METHOD = {
     "askrene-age": "askrene_age",
@@ -823,6 +995,154 @@ def rust_source_identity(repo_root: Path) -> dict[str, Any]:
     }
 
 
+def production_rust_sources(repo_root: Path) -> dict[str, str]:
+    """Read only tracked production Rust sources from the committed release scope."""
+    files = rust_release_files(repo_root)
+    source_files = tuple(
+        relative
+        for relative in files
+        if relative.startswith("crates/") and "/src/" in relative and relative.endswith(".rs")
+    )
+    if not source_files:
+        raise ValueError("Rust release scope has no tracked production Rust sources")
+    return {
+        relative: git_show(repo_root, "HEAD", relative).decode("utf-8")
+        for relative in source_files
+    }
+
+
+def _tracked_text_or_empty(repo_root: Path, relative: str) -> str:
+    result = subprocess.run(
+        ["git", "-C", str(repo_root), "show", f"HEAD:{relative}"],
+        check=False,
+        capture_output=True,
+    )
+    return result.stdout.decode("utf-8") if result.returncode == 0 else ""
+
+
+def _source_without_line_comments(source: str) -> str:
+    return "\n".join(
+        line for line in source.splitlines() if not line.lstrip().startswith("//")
+    )
+
+
+def _unexpected_retired_action_literals(
+    sources: dict[str, str], action_literals: tuple[str, ...]
+) -> set[str]:
+    unexpected: set[str] = set()
+    for literal in action_literals:
+        quoted = f'"{literal}"'
+        for relative, source in sources.items():
+            actual = source.count(quoted)
+            allowed = NON_ACTION_RETIRED_LITERAL_COUNTS.get((relative, literal), 0)
+            if actual > allowed:
+                unexpected.add(literal)
+    return unexpected
+
+
+def _missing_evidence_anchors(repo_root: Path) -> list[str]:
+    missing = []
+    for anchor in RETIRED_EVIDENCE_ANCHORS:
+        relative, function_name = anchor.split("::", maxsplit=1)
+        if f"fn {function_name}" not in _tracked_text_or_empty(repo_root, relative):
+            missing.append(anchor)
+    return missing
+
+
+def retired_authorities(repo_root: Path, scope_digest: str) -> list[dict[str, Any]]:
+    """Emit deterministic negative evidence for each deliberately retired authority."""
+    tracked_files = set(rust_release_files(repo_root))
+    cargo_manifest = git_show(repo_root, "HEAD", "Cargo.toml").decode("utf-8")
+    sources = production_rust_sources(repo_root)
+    coordinator_source = "\n".join(
+        _source_without_line_comments(source) for source in sources.values()
+    )
+    missing_anchors = _missing_evidence_anchors(repo_root)
+    rows = []
+    for contract in RETIRED_AUTHORITY_CONTRACTS:
+        failures: list[str] = []
+        if any(path in tracked_files for path in contract.retired_paths):
+            failures.append("retired_paths_absent")
+        if any(alias in cargo_manifest for alias in contract.manifest_aliases):
+            failures.append("manifest_aliases_absent")
+        if _unexpected_retired_action_literals(sources, contract.action_literals):
+            failures.append("production_action_literals_absent")
+        if any(
+            wire in source
+            for wire in contract.constructor_wires
+            for source in sources.values()
+        ):
+            failures.append("constructor_wiring_absent")
+        if any(
+            re.search(rf"\b{re.escape(token)}\b", coordinator_source, re.IGNORECASE)
+            for token in contract.coordinator_tokens
+        ):
+            failures.append("coordinator_tokens_absent")
+        if missing_anchors:
+            failures.append("evidence_anchors_present")
+        rows.append(
+            {
+                "id": contract.id,
+                "explanation": contract.explanation,
+                "proof_kinds": list(contract.proof_kinds),
+                "evidence_anchors": list(RETIRED_EVIDENCE_ANCHORS),
+                "scope_sha256": scope_digest,
+                "proof_status": "failed" if failures else "passed",
+                "failures": failures,
+            }
+        )
+    return rows
+
+
+def retired_authority_digest(rows: list[dict[str, Any]]) -> str:
+    payload = json.dumps(rows, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return sha256(payload.encode("utf-8"))
+
+
+def retired_external_boundaries(repo_root: Path, scope_digest: str) -> list[dict[str, Any]]:
+    authorities = {
+        row["id"]: row for row in retired_authorities(repo_root, scope_digest)
+    }
+    rows = []
+    for contract in RETIRED_EXTERNAL_BOUNDARY_CONTRACTS:
+        linked_authority = authorities[contract.authority_id]
+        rows.append(
+            {
+                "id": contract.id,
+                "requirement": "retired_or_replaced",
+                "python_evidence": [],
+                "owner_task": "liquidity-authority-decommission",
+                "rust_adapter": None,
+                "rust_transport": "retired",
+                "explanation": contract.explanation,
+                "negative_reachability": {
+                    "status": linked_authority["proof_status"],
+                    "retired_authority_id": contract.authority_id,
+                    "scope_sha256": scope_digest,
+                },
+            }
+        )
+    return rows
+
+
+def rust_only_method_records(
+    repo_root: Path, rust_only: set[str]
+) -> list[dict[str, Any]]:
+    # The mode contract is deliberately independent of canonical registration:
+    # neither revenue-ping nor revenue-rebalance-plan may appear in canonical mode.
+    del repo_root
+    expected = {internal_name for internal_name, _, _ in RUST_ONLY_METHOD_CONTRACTS}
+    if rust_only != expected:
+        raise ValueError(
+            "unclassified Rust-only method set: "
+            f"expected={sorted(expected)}, actual={sorted(rust_only)}"
+        )
+    return [
+        {"modes": list(modes), "name": public_name}
+        for _, public_name, modes in RUST_ONLY_METHOD_CONTRACTS
+    ]
+
+
 def _blocker(kind: str, item_id: str, actual: str, required: str) -> dict[str, str]:
     return {"kind": kind, "id": item_id, "actual": actual, "required": required}
 
@@ -830,11 +1150,24 @@ def _blocker(kind: str, item_id: str, actual: str, required: str) -> dict[str, s
 def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
     rpcs = inventory["python_rpcs"]
     loops = inventory["loops"]
+    all_boundaries = inventory["external_boundaries"]
     boundaries = [
-        row
-        for row in inventory["external_boundaries"]
-        if row["requirement"] == "retained_required"
+        row for row in all_boundaries if row["requirement"] == "retained_required"
     ]
+    retired_boundaries = [
+        row for row in all_boundaries if row["requirement"] == "retired_or_replaced"
+    ]
+    retired_rows = inventory["retired_authorities"]
+    expected_requirements = {
+        boundary_id: "retained_required"
+        for boundary_id, _, _ in EXPECTED_EXTERNAL_CALLS
+    }
+    expected_requirements.update(
+        {
+            contract.id: "retired_or_replaced"
+            for contract in RETIRED_EXTERNAL_BOUNDARY_CONTRACTS
+        }
+    )
     blockers: list[dict[str, str]] = []
     for rpc in rpcs:
         state = rpc["state"]
@@ -870,6 +1203,44 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
                     "local_fake_proven",
                 )
             )
+    for boundary_id, requirement in sorted(expected_requirements.items()):
+        matches = [row for row in all_boundaries if row["id"] == boundary_id]
+        if not matches:
+            blockers.append(
+                _blocker("boundary_classification", boundary_id, "missing", requirement)
+            )
+        elif len(matches) != 1:
+            blockers.append(
+                _blocker(
+                    "boundary_classification", boundary_id, "duplicate", requirement
+                )
+            )
+        elif matches[0]["requirement"] != requirement:
+            blockers.append(
+                _blocker(
+                    "boundary_classification",
+                    boundary_id,
+                    matches[0]["requirement"],
+                    requirement,
+                )
+            )
+    for row in all_boundaries:
+        if row["id"] not in expected_requirements:
+            blockers.append(
+                _blocker(
+                    "boundary_classification", row["id"], "unexpected", "absent"
+                )
+            )
+    for row in retired_rows:
+        if row["proof_status"] != "passed":
+            blockers.append(
+                _blocker(
+                    "retired_authority_proof",
+                    row["id"],
+                    row["proof_status"],
+                    "passed",
+                )
+            )
     blockers.append(
         _blocker("release_evidence", "exact_binary_72h", "missing", "passed")
     )
@@ -881,7 +1252,7 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
         for row in rpcs
     )
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "canonical_rpcs": {
             "total": len(rpcs),
             "full": full,
@@ -906,6 +1277,18 @@ def readiness_summary(inventory: dict[str, Any]) -> dict[str, Any]:
             "missing": sum(
                 row["rust_transport"] == "missing" for row in boundaries
             ),
+        },
+        "retired_external_boundaries": {
+            "total": len(retired_boundaries),
+            "proven": sum(
+                row["negative_reachability"]["status"] == "passed"
+                for row in retired_boundaries
+            ),
+        },
+        "retired_authorities": {
+            "total": len(retired_rows),
+            "proven": sum(row["proof_status"] == "passed" for row in retired_rows),
+            "sha256": inventory["retired_authority_sha256"],
         },
         "promotion_ready": not blockers,
         "blockers": blockers,
@@ -938,20 +1321,23 @@ def generate(
         entry["owner_task"] = owner_task(entry["name"])
         entry["state"] = rpc_state(entry["name"], reachable)
 
+    rust_identity = rust_source_identity(repo_root)
+    scope_digest = rust_identity["rust_release_scope_sha256"]
+    retired_rows = retired_authorities(repo_root, scope_digest)
     provenance = {
         "generator": "tools/port/gen_plugin_inventory.py",
         "generator_version": GENERATOR_VERSION,
         "python_source_commit": python_commit,
-        **rust_source_identity(repo_root),
+        **rust_identity,
         "source_sha256": {
             path: sha256(sources[path]) for path in sorted(sources)
         },
     }
     inventory = {
-        "schema_version": 2,
+        "schema_version": 3,
         "provenance": provenance,
         "python_rpcs": rpcs,
-        "rust_only_methods": sorted(rust_only),
+        "rust_only_methods": rust_only_method_records(repo_root, rust_only),
         "python_options": options,
         "loops": loops,
         "shutdown": {
@@ -966,7 +1352,12 @@ def generate(
                 "daemon drain thread; bounded wait; process exit proceeds on timeout"
             ),
         },
-        "external_boundaries": external_boundaries(sources),
+        "external_boundaries": [
+            *external_boundaries(sources),
+            *retired_external_boundaries(repo_root, scope_digest),
+        ],
+        "retired_authorities": retired_rows,
+        "retired_authority_sha256": retired_authority_digest(retired_rows),
     }
     inventory["readiness"] = readiness_summary(inventory)
     parameter_contract = {

@@ -1,9 +1,11 @@
 import hashlib
 import importlib.util
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -42,6 +44,45 @@ def names_digest(names):
 def generated_inventory():
     module = load_generator()
     return module.generate(PYTHON_REPO, PYTHON_COMMIT, ROOT)
+
+
+def generated_from_committed_scope(tmp_path: Path) -> dict[str, Any]:
+    module = load_generator()
+    for relative in module.rust_release_files(ROOT):
+        source = ROOT / relative
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+    subprocess.run(["git", "init", str(tmp_path)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(tmp_path), "add", "."], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=ReceiptTest",
+            "-c",
+            "user.email=receipt@example.invalid",
+            "commit",
+            "-m",
+            "scope",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    return module.generate(PYTHON_REPO, PYTHON_COMMIT, tmp_path)
+
+
+RETIRED_BOUNDARY_IDS = {
+    "boltzcli",
+    "lnplus_https",
+    "connect",
+    "fundchannel",
+    "close",
+    "pay",
+    "signmessage",
+}
 
 
 def test_pinned_python_rpc_and_option_sets_are_exact_not_count_only():
@@ -104,7 +145,11 @@ def test_five_retained_startup_loops_and_shutdown_are_separate_exact_registries(
 
 def test_external_adapter_registry_has_exact_classes_and_never_claims_missing_transport():
     inventory = generated_inventory()["fixtures/port/plugin_inventory.json"]
-    by_id = {entry["id"]: entry for entry in inventory["external_boundaries"]}
+    by_id = {
+        entry["id"]: entry
+        for entry in inventory["external_boundaries"]
+        if entry["requirement"] == "retained_required"
+    }
     assert set(by_id) == {
         "askrene_age",
         "askrene_bias_channel",
@@ -178,7 +223,6 @@ def test_external_evidence_is_the_exact_pinned_production_callsite_set():
         ("setchannel", "modules/data_service.py", 275),
     }
     assert actual == expected
-    assert not {"boltzcli", "close", "connect", "fundchannel", "lnplus_https", "pay", "signmessage"} & {entry["id"] for entry in inventory["external_boundaries"]}
 
 
 def test_production_scan_provenance_hashes_every_inspected_python_file():
@@ -238,13 +282,23 @@ def test_reachability_never_implies_independent_review():
         assert by_name[name]["state"]["review_evidence"]
 
 
-def test_rust_only_methods_are_separate_and_retained_python_rpcs_are_reachable():
-    inventory = generated_inventory()["fixtures/port/plugin_inventory.json"]
-    assert set(inventory["rust_only_methods"]) == {
-        "revenue-ping",
-        "revenue-rebalance-plan",
-        "revops-fee-runway-status",
-    }
+def test_rust_only_methods_are_separate_and_retained_python_rpcs_are_reachable(tmp_path):
+    inventory = generated_from_committed_scope(tmp_path)["fixtures/port/plugin_inventory.json"]
+    assert inventory["rust_only_methods"] == [
+        {"modes": ["autonomous_shadow", "passive_observer"], "name": "revenue-r-ping"},
+        {
+            "modes": ["autonomous_shadow", "passive_observer"],
+            "name": "revenue-r-rebalance-plan",
+        },
+        {
+            "modes": [
+                "autonomous_shadow",
+                "canonical_inert_live",
+                "passive_observer",
+            ],
+            "name": "revops-fee-runway-status",
+        },
+    ]
     by_name = {entry["name"]: entry for entry in inventory["python_rpcs"]}
     assert sum(entry["state"]["reachable"] for entry in by_name.values()) == 39
     assert not [
@@ -446,8 +500,8 @@ def test_checked_in_artifacts_are_exact_generator_output():
 def test_retained_v3_readiness_is_exact_and_fails_closed():
     inventory = generated_inventory()["fixtures/port/plugin_inventory.json"]
     readiness = inventory["readiness"]
-    assert inventory["schema_version"] == 2
-    assert readiness["schema_version"] == 1
+    assert inventory["schema_version"] == 3
+    assert readiness["schema_version"] == 2
     assert readiness["canonical_rpcs"] == {
         "total": 39,
         "full": 7,
@@ -465,33 +519,91 @@ def test_retained_v3_readiness_is_exact_and_fails_closed():
         "transport_proven": 2,
         "missing": 15,
     }
+    assert readiness["retired_external_boundaries"] == {
+        "total": 7,
+        "proven": 7,
+    }
+    assert readiness["retired_authorities"] == {
+        "total": 5,
+        "proven": 5,
+        "sha256": inventory["retired_authority_sha256"],
+    }
     assert readiness["promotion_ready"] is False
     assert readiness["blockers"] == sorted(
         readiness["blockers"], key=lambda row: (row["kind"], row["id"])
     )
 
 
-def test_all_pinned_external_boundaries_are_required_by_retained_v3():
-    inventory = generated_inventory()["fixtures/port/plugin_inventory.json"]
-    assert len(inventory["external_boundaries"]) == 17
-    assert {row["requirement"] for row in inventory["external_boundaries"]} == {
-        "retained_required"
+def test_external_boundaries_classify_retained_and_retired_sets_exactly(tmp_path):
+    inventory = generated_from_committed_scope(tmp_path)["fixtures/port/plugin_inventory.json"]
+    retained = {
+        row["id"]
+        for row in inventory["external_boundaries"]
+        if row["requirement"] == "retained_required"
     }
-    assert not {
-        "boltzcli",
-        "close",
-        "connect",
-        "fundchannel",
-        "lnplus_https",
-        "pay",
-        "signmessage",
-    } & {row["id"] for row in inventory["external_boundaries"]}
+    retired = {
+        row["id"]
+        for row in inventory["external_boundaries"]
+        if row["requirement"] == "retired_or_replaced"
+    }
+    assert len(retained) == 17
+    assert retired == RETIRED_BOUNDARY_IDS
+    assert retained.isdisjoint(retired)
+    assert all(
+        row["negative_reachability"]["status"] == "passed"
+        for row in inventory["external_boundaries"]
+        if row["requirement"] == "retired_or_replaced"
+    )
 
 
-def test_generator_contains_no_retired_external_owner_names():
-    source = SCRIPT.read_text()
-    for retired in ("close", "connect", "fundchannel", "pay", "signmessage"):
-        assert f'"{retired}"' not in source
+def test_retired_authority_inventory_is_exact_and_digest_bound(tmp_path):
+    inventory = generated_from_committed_scope(tmp_path)["fixtures/port/plugin_inventory.json"]
+    rows = inventory["retired_authorities"]
+    assert [row["id"] for row in rows] == [
+        "autonomous_planner",
+        "boltz_swaps",
+        "channel_lifecycle",
+        "external_coordinator",
+        "lnplus_swaps",
+    ]
+    assert all(row["proof_status"] == "passed" for row in rows)
+    assert all(
+        row["scope_sha256"] == inventory["provenance"]["rust_release_scope_sha256"]
+        for row in rows
+    )
+    assert inventory["retired_authority_sha256"] == load_generator().retired_authority_digest(rows)
+
+
+def test_retired_authority_rejects_injected_channel_lifecycle_action(tmp_path):
+    inventory = generated_from_committed_scope(tmp_path)["fixtures/port/plugin_inventory.json"]
+    assert all(row["proof_status"] == "passed" for row in inventory["retired_authorities"])
+
+    main = tmp_path / "crates" / "revops" / "src" / "main.rs"
+    main.write_text(main.read_text() + '\nlet retired = "fundchannel";\n')
+    subprocess.run(["git", "-C", str(tmp_path), "add", str(main)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(tmp_path),
+            "-c",
+            "user.name=ReceiptTest",
+            "-c",
+            "user.email=receipt@example.invalid",
+            "commit",
+            "-m",
+            "inject retired action",
+        ],
+        check=True,
+        capture_output=True,
+    )
+
+    module = load_generator()
+    scope_digest = module.rust_source_identity(tmp_path)["rust_release_scope_sha256"]
+    rows = module.retired_authorities(tmp_path, scope_digest)
+    channel_lifecycle = next(row for row in rows if row["id"] == "channel_lifecycle")
+    assert channel_lifecycle["proof_status"] == "failed"
+    assert "production_action_literals_absent" in channel_lifecycle["failures"]
 
 
 def test_readiness_blockers_name_real_missing_evidence():
