@@ -14,6 +14,7 @@ import argparse
 import ast
 import hashlib
 import json
+import os
 import posixpath
 import re
 import subprocess
@@ -23,7 +24,7 @@ from typing import Any, NamedTuple
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 8
+GENERATOR_VERSION = 9
 INVENTORY_SCHEMA_VERSION = 3
 READINESS_SCHEMA_VERSION = 2
 
@@ -40,9 +41,15 @@ RUST_RELEASE_PATHS = (
     "tools/port/gen_plugin_inventory.py",
 )
 
-RUST_INCLUDE_LITERAL = re.compile(
-    r'include_(?:str|bytes)!\s*\(\s*"([^"\\]+)"\s*\)'
+AUDITED_EXTERNAL_COMPILE_INPUTS = frozenset(
+    {
+        "fixtures/options.json",
+        "fixtures/port/rpc_params.json",
+        "fixtures/config_types.json",
+        "fixtures/pyfloat.json",
+    }
 )
+RUST_INCLUDE_MACRO = re.compile(r"\binclude_(?:str|bytes)!\s*\(")
 
 class RetiredAuthorityContract(NamedTuple):
     """Immutable proof requirements for one deliberately removed authority."""
@@ -546,11 +553,17 @@ EXTRA_COMPILED_RPCS = {
 }
 
 
+def git_environment() -> dict[str, str]:
+    """Disable local replacement metadata for every provenance object read."""
+    return {**os.environ, "GIT_NO_REPLACE_OBJECTS": "1"}
+
+
 def git_show(repo: Path, commit: str, path: str) -> bytes:
     result = subprocess.run(
         ["git", "-C", str(repo), "show", f"{commit}:{path}"],
         check=False,
         capture_output=True,
+        env=git_environment(),
     )
     if result.returncode != 0:
         raise RuntimeError(
@@ -566,6 +579,7 @@ def production_python_files(repo: Path, commit: str) -> tuple[str, ...]:
         check=False,
         capture_output=True,
         text=True,
+        env=git_environment(),
     )
     if result.returncode != 0:
         raise RuntimeError(
@@ -1062,6 +1076,7 @@ def git_text(repo: Path, *args: str) -> str:
         check=False,
         capture_output=True,
         text=True,
+        env=git_environment(),
     )
     if result.returncode != 0:
         raise RuntimeError(result.stderr.strip() or f"git {' '.join(args)} failed")
@@ -1072,7 +1087,7 @@ def canonical_python_commit(repo_root: Path, requested_ref: str) -> str:
     """Resolve the Python input to its commit object and enforce the approved pin."""
     try:
         resolved = git_text(
-            repo_root, "rev-parse", "--verify", f"{requested_ref}^{{commit}}"
+            repo_root, "rev-parse", "--verify", "--end-of-options", f"{requested_ref}^{{commit}}"
         )
     except RuntimeError as error:
         raise ValueError(f"invalid Python authority revision: {requested_ref}") from error
@@ -1106,38 +1121,54 @@ def rust_release_files(repo_root: Path, commit: str = "HEAD") -> tuple[str, ...]
     return files
 
 
+def production_compile_input_sources(
+    repo_root: Path, files: tuple[str, ...] | None = None
+) -> dict[str, str]:
+    """Read every non-test Rust source and crate build script in release scope."""
+    release_files = rust_release_files(repo_root) if files is None else files
+    source_files = tuple(
+        relative
+        for relative in release_files
+        if relative.startswith("crates/")
+        and relative.endswith(".rs")
+        and "/tests/" not in relative
+    )
+    if not source_files:
+        raise ValueError("Rust release scope has no production compile-input sources")
+    return {
+        relative: git_show(repo_root, "HEAD", relative).decode("utf-8")
+        for relative in source_files
+    }
+
+
 def production_include_targets(
     repo_root: Path, files: tuple[str, ...] | None = None
 ) -> set[str]:
-    """Return committed production compile-time include targets as repo paths."""
-    release_files = rust_release_files(repo_root) if files is None else files
-    targets = set()
-    for relative in release_files:
-        if not (relative.startswith("crates/") and "/src/" in relative):
-            continue
-        if not relative.endswith(".rs"):
-            continue
-        for target in RUST_INCLUDE_LITERAL.findall(
-            git_show(repo_root, "HEAD", relative).decode("utf-8")
-        ):
-            resolved = posixpath.normpath(
-                posixpath.join(posixpath.dirname(relative), target)
-            )
-            if resolved.startswith("../"):
-                raise ValueError(
-                    f"production include target escapes repository: {relative}: {target}"
-                )
-            targets.add(resolved)
-    return targets
+    """Return all literal compile-time include targets from production sources."""
+    return {
+        target
+        for relative, source in production_compile_input_sources(repo_root, files).items()
+        for target in compile_input_targets_in_source(relative, source)
+    }
 
 
 def production_external_include_targets(repo_root: Path) -> set[str]:
-    """Return production include targets outside the Rust crates directory."""
+    """Return production compile inputs outside crates, including build scripts."""
     return {
         target
         for target in production_include_targets(repo_root)
         if not target.startswith("crates/")
     }
+
+
+def require_audited_external_compile_inputs(targets: set[str]) -> None:
+    """Deny new or missing external compile inputs until their audit is updated."""
+    if targets != AUDITED_EXTERNAL_COMPILE_INPUTS:
+        raise ValueError(
+            "unclassified external production compile inputs: "
+            f"missing={sorted(AUDITED_EXTERNAL_COMPILE_INPUTS - targets)}, "
+            f"unexpected={sorted(targets - AUDITED_EXTERNAL_COMPILE_INPUTS)}"
+        )
 
 
 def _require_clean_rust_release_scope(repo_root: Path) -> None:
@@ -1157,7 +1188,11 @@ def _require_clean_rust_release_scope(repo_root: Path) -> None:
 def rust_source_identity(repo_root: Path) -> dict[str, Any]:
     _require_clean_rust_release_scope(repo_root)
     files = rust_release_files(repo_root)
-    missing_include_targets = sorted(production_include_targets(repo_root, files) - set(files))
+    include_targets = production_include_targets(repo_root, files)
+    require_audited_external_compile_inputs(
+        {target for target in include_targets if not target.startswith("crates/")}
+    )
+    missing_include_targets = sorted(include_targets - set(files))
     if missing_include_targets:
         raise ValueError(
             "Rust release input scope omits production include targets: "
@@ -1206,6 +1241,7 @@ def _tracked_text_or_empty(repo_root: Path, relative: str) -> str:
         ["git", "-C", str(repo_root), "show", f"HEAD:{relative}"],
         check=False,
         capture_output=True,
+        env=git_environment(),
     )
     return result.stdout.decode("utf-8") if result.returncode == 0 else ""
 
@@ -1297,6 +1333,72 @@ def _strip_rust_comments(source: str) -> str:
         out.append(source[index])
         index += 1
     return "".join(out)
+
+
+def _skip_compile_input_whitespace(source: str, index: int) -> int:
+    while index < len(source) and source[index].isspace():
+        index += 1
+    return index
+
+
+def _compile_input_literal(
+    relative: str, source: str, index: int
+) -> tuple[str, int]:
+    index = _skip_compile_input_whitespace(source, index)
+    raw_end = _skip_rust_raw_string(source, index) if index < len(source) else None
+    if raw_end is not None:
+        hashes_end = index + 1
+        while source[hashes_end] == "#":
+            hashes_end += 1
+        content_start = hashes_end + 1
+        delimiter = '"' + source[index + 1 : hashes_end]
+        if raw_end == len(source) and not source.endswith(delimiter):
+            raise ValueError(f"unsupported production include argument in {relative}")
+        target = source[content_start : raw_end - len(delimiter)]
+        return target, raw_end
+    if index >= len(source) or source[index] != '"':
+        raise ValueError(f"unsupported production include argument in {relative}")
+    end = index + 1
+    while end < len(source) and source[end] != '"':
+        if source[end] == "\\":
+            raise ValueError(f"unsupported production include argument in {relative}")
+        end += 1
+    if end >= len(source):
+        raise ValueError(f"unsupported production include argument in {relative}")
+    return source[index + 1 : end], end + 1
+
+
+def compile_input_targets_in_source(relative: str, source: str) -> set[str]:
+    """Parse all production include macros, rejecting forms outside the audit grammar."""
+    clean = _strip_rust_comments(source)
+    targets = set()
+    index = 0
+    while index < len(clean):
+        raw_end = _skip_rust_raw_string(clean, index) if clean[index] == "r" else None
+        if raw_end is not None:
+            index = raw_end
+            continue
+        if clean[index] == '"' or _is_rust_character_literal_start(clean, index):
+            index = _skip_rust_quoted(clean, index)
+            continue
+        match = RUST_INCLUDE_MACRO.match(clean, index)
+        if match is None:
+            index += 1
+            continue
+        target, index = _compile_input_literal(relative, clean, match.end())
+        index = _skip_compile_input_whitespace(clean, index)
+        if index >= len(clean) or clean[index] != ")":
+            raise ValueError(f"unsupported production include argument in {relative}")
+        if not target or "\x00" in target or "\n" in target or "\r" in target:
+            raise ValueError(f"unsupported production include argument in {relative}")
+        resolved = posixpath.normpath(posixpath.join(posixpath.dirname(relative), target))
+        if resolved in {".", ".."} or resolved.startswith("../"):
+            raise ValueError(
+                f"production include target escapes repository: {relative}: {target}"
+            )
+        targets.add(resolved)
+        index += 1
+    return targets
 
 
 def _skip_rust_quoted(source: str, index: int) -> int:

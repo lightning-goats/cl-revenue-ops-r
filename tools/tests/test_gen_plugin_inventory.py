@@ -557,7 +557,7 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 8
+    assert inventory["provenance"]["generator_version"] == 9
     identity = load_generator().rust_source_identity(ROOT)
     for key in (
         "rust_source_commit",
@@ -646,6 +646,104 @@ def test_parity_checklist_names_current_inventory_and_readiness_schemas():
         f"artifact schema {module.INVENTORY_SCHEMA_VERSION} with readiness schema "
         f"{module.READINESS_SCHEMA_VERSION}" in checklist
     )
+
+
+def test_python_provenance_ignores_replacement_of_approved_commit(tmp_path):
+    module = load_generator()
+    python_repo = tmp_path / "python-authority"
+    subprocess.run(
+        ["git", "clone", "--no-checkout", str(PYTHON_REPO), str(python_repo)],
+        check=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(python_repo), "checkout", "-b", "candidate", PYTHON_COMMIT],
+        check=True,
+        capture_output=True,
+    )
+    original = subprocess.run(
+        [
+            "git", "-C", str(python_repo), "--no-replace-objects", "show",
+            f"{PYTHON_COMMIT}:cl-revenue-ops.py",
+        ],
+        check=True,
+        capture_output=True,
+    ).stdout
+    target = python_repo / "cl-revenue-ops.py"
+    target.write_text(target.read_text() + "\n# replacement-only provenance probe\n")
+    subprocess.run(["git", "-C", str(python_repo), "add", str(target)], check=True)
+    subprocess.run(
+        [
+            "git", "-C", str(python_repo), "-c", "user.name=AuthorityTest",
+            "-c", "user.email=authority@example.invalid", "commit", "-m", "replacement",
+        ],
+        check=True,
+        capture_output=True,
+    )
+    replacement = subprocess.run(
+        ["git", "-C", str(python_repo), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    subprocess.run(
+        ["git", "-C", str(python_repo), "replace", PYTHON_COMMIT, replacement],
+        check=True,
+        capture_output=True,
+    )
+    assert subprocess.run(
+        ["git", "-C", str(python_repo), "show", f"{PYTHON_COMMIT}:cl-revenue-ops.py"],
+        check=True,
+        capture_output=True,
+    ).stdout != original
+
+    inventory = module.generate(
+        python_repo, PYTHON_COMMIT, committed_rust_scope(tmp_path / "rust")
+    )["fixtures/port/plugin_inventory.json"]
+    assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
+    assert inventory["provenance"]["source_sha256"]["cl-revenue-ops.py"] == hashlib.sha256(
+        original
+    ).hexdigest()
+
+
+def test_compile_input_discovery_ignores_comments_and_accepts_raw_multiline_macro():
+    module = load_generator()
+    source = '''// include_str!("../../../fixtures/ignored.json")
+const OPTIONS: &str = include_str!(
+    r#"../../../fixtures/options.json"#
+);
+/* include_bytes!("../../../fixtures/also-ignored.json") */
+'''
+    assert module.compile_input_targets_in_source(
+        "crates/revops/src/options_table.rs", source
+    ) == {"fixtures/options.json"}
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        'const BAD: &str = include_str!(concat!("a", "b"));\n',
+        'const BAD: &str = include_bytes!("../../../fixtures\\options.json");\n',
+    ),
+)
+def test_compile_input_discovery_rejects_composed_or_escaped_forms(source):
+    module = load_generator()
+    with pytest.raises(ValueError, match="unsupported production include argument"):
+        module.compile_input_targets_in_source("crates/revops/src/bad.rs", source)
+
+
+def test_build_script_external_include_is_unclassified_and_fails_closed(tmp_path):
+    module = load_generator()
+    repo = committed_rust_scope(tmp_path)
+    build_script = repo / "crates/revops/build.rs"
+    build_script.write_text(
+        build_script.read_text()
+        + '\nconst EXTRA: &str = include_str!("../../fixtures/build-input.json");\n'
+    )
+    commit_scope_file(repo, "crates/revops/build.rs", build_script.read_text(), "add build input")
+
+    with pytest.raises(ValueError, match="unclassified external production compile inputs"):
+        module.rust_source_identity(repo)
 
 
 def test_checked_in_artifacts_are_exact_generator_output():
