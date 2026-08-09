@@ -24,7 +24,7 @@ from typing import Any, NamedTuple
 
 
 DEFAULT_PYTHON_COMMIT = "a5c2e2f65019df5cefe4e1261b7de2823a03e448"
-GENERATOR_VERSION = 9
+GENERATOR_VERSION = 10
 INVENTORY_SCHEMA_VERSION = 3
 READINESS_SCHEMA_VERSION = 2
 
@@ -49,7 +49,7 @@ AUDITED_EXTERNAL_COMPILE_INPUTS = frozenset(
         "fixtures/pyfloat.json",
     }
 )
-RUST_INCLUDE_MACRO = re.compile(r"\binclude_(?:str|bytes)!\s*\(")
+RUST_INCLUDE_IDENTIFIER = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 
 class RetiredAuthorityContract(NamedTuple):
     """Immutable proof requirements for one deliberately removed authority."""
@@ -1381,13 +1381,26 @@ def compile_input_targets_in_source(relative: str, source: str) -> set[str]:
         if clean[index] == '"' or _is_rust_character_literal_start(clean, index):
             index = _skip_rust_quoted(clean, index)
             continue
-        match = RUST_INCLUDE_MACRO.match(clean, index)
+        match = RUST_INCLUDE_IDENTIFIER.match(clean, index)
         if match is None:
             index += 1
             continue
-        target, index = _compile_input_literal(relative, clean, match.end())
+        index = match.end()
+        if match.group() not in {"include_str", "include_bytes"}:
+            continue
         index = _skip_compile_input_whitespace(clean, index)
-        if index >= len(clean) or clean[index] != ")":
+        if index >= len(clean) or clean[index] != "!":
+            raise ValueError(f"unsupported production include identifier in {relative}")
+        index = _skip_compile_input_whitespace(clean, index + 1)
+        if index >= len(clean) or clean[index] not in "([{":
+            raise ValueError(f"unsupported production include argument in {relative}")
+        opening = clean[index]
+        closing = {"(": ")", "[": "]", "{": "}"}[opening]
+        target, index = _compile_input_literal(relative, clean, index + 1)
+        index = _skip_compile_input_whitespace(clean, index)
+        if index < len(clean) and clean[index] == ",":
+            index = _skip_compile_input_whitespace(clean, index + 1)
+        if index >= len(clean) or clean[index] != closing:
             raise ValueError(f"unsupported production include argument in {relative}")
         if not target or "\x00" in target or "\n" in target or "\r" in target:
             raise ValueError(f"unsupported production include argument in {relative}")

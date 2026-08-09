@@ -557,7 +557,7 @@ def test_provenance_hashes_are_exact_and_generator_is_byte_deterministic():
     inventory = first["fixtures/port/plugin_inventory.json"]
     assert inventory["provenance"]["python_source_commit"] == PYTHON_COMMIT
     assert inventory["provenance"]["generator"] == "tools/port/gen_plugin_inventory.py"
-    assert inventory["provenance"]["generator_version"] == 9
+    assert inventory["provenance"]["generator_version"] == 10
     identity = load_generator().rust_source_identity(ROOT)
     for key in (
         "rust_source_commit",
@@ -729,6 +729,35 @@ const OPTIONS: &str = include_str!(
 def test_compile_input_discovery_rejects_composed_or_escaped_forms(source):
     module = load_generator()
     with pytest.raises(ValueError, match="unsupported production include argument"):
+        module.compile_input_targets_in_source("crates/revops/src/bad.rs", source)
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        'const A: &str = include_str ! ("../../../fixtures/options.json",);\n',
+        'const A: &[u8] = include_bytes![r#"../../../fixtures/options.json"#];\n',
+        'const A: &str = ::include_str ! {"../../../fixtures/options.json"};\n',
+    ),
+)
+def test_compile_input_discovery_classifies_legal_builtin_trivia_and_delimiters(source):
+    module = load_generator()
+    assert module.compile_input_targets_in_source("crates/revops/src/form.rs", source) == {
+        "fixtures/options.json"
+    }
+
+
+@pytest.mark.parametrize(
+    "source",
+    (
+        'use include_str as read;\nconst A: &str = read!("x");\n',
+        'pub use include_bytes;\n',
+        'let include_str = || "x";\n',
+    ),
+)
+def test_compile_input_discovery_rejects_identifier_alias_import_or_shadowing(source):
+    module = load_generator()
+    with pytest.raises(ValueError, match="unsupported production include identifier"):
         module.compile_input_targets_in_source("crates/revops/src/bad.rs", source)
 
 
