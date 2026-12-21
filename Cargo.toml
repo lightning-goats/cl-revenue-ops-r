@@ -14,8 +14,7 @@ overflow-checks = true
 
 [workspace.package]
 edition = "2021"
-license = "MIT"
-
+license-file = "LICENSE"
 [workspace.dependencies]
 anyhow = "1"
 cln-rpc = "0.7"
