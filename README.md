@@ -70,5 +70,4 @@ of an unpatched vulnerability in a public issue.
 
 ## License
 
-The workspace is licensed under the MIT license, as declared in
-[`Cargo.toml`](Cargo.toml).
+Original project material is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), identifier `LicenseRef-MITNC-1.0`. Third-party material remains subject to its original license and attribution notices. This change does not revoke permissions granted for previously released versions. The workspace Cargo manifests reference this license file.
