@@ -3,8 +3,7 @@
 name = "revops-fees"
 version = "0.1.0"
 edition.workspace = true
-license.workspace = true
-
+license-file.workspace = true
 [dependencies]
 revops-core = { path = "../revops-core" }
 revops-econ = { path = "../revops-econ" }
